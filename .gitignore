@@ -1,0 +1,8 @@
+.venv/
+.jupyter_cache/
+**/.ipynb_checkpoints/
+**/__pycache__/
+**/*_files/
+**/*.quarto_ipynb
+**/*.quarto_ipynb_*
+tmp/

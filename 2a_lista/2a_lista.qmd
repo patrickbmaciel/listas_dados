@@ -1,0 +1,662 @@
+---
+title: "2ª Lista de Exercícios"
+subtitle: "Métodos e Ciência dos Dados - 2º/2026"
+author: "Patrick Barcellos Maciel"
+lang: pt-BR
+jupyter: python3
+format:
+  html:
+    toc: true
+    toc-depth: 3
+    toc-expand: true
+    toc-title: "Conteúdo"
+    code-fold: false
+    code-overflow: wrap
+    df-print: paged
+    embed-resources: true
+    include-in-header:
+      text: |
+        <style>
+        .cell-output-display img { max-width: 100%; height: auto; }
+        .cell-output-display table { width: 100%; }
+        .cell-output-display th { overflow-wrap: anywhere; }
+        </style>
+execute:
+  echo: true
+  warning: true
+  error: false
+---
+
+# Introdução e reprodução
+
+Este documento resolve a lista **Métodos e Ciência dos Dados — Prova 2**, de 27 de outubro de 2026, utilizando os arquivos `Cria_Tabela_Loja.sql` e `Cria_Tabela_Farmacia.sql`. A estrutura, a linguagem das explicações e a apresentação dos códigos seguem a 1ª lista deste projeto.
+
+As consultas são escritas em SQL compatível com PostgreSQL e executadas, para demonstração, em **SQLite em memória**, por meio de Python. A conexão existe apenas durante a execução do documento. Não é necessário instalar um servidor de banco de dados, e os arquivos de entrada não são alterados. As instruções para configurar Python e renderizar os documentos estão em `../REPRODUCAO.md`.
+
+As questões teóricas e práticas mantêm a numeração de seus respectivos grupos no PDF, que repete os números de 3 a 6. Na farmácia, cada linha representa uma produção realizada em 2020. Os preços confirmados são R$ 0,10, R$ 0,15, R$ 0,30 e R$ 0,35 **por miligrama**, respectivamente.
+
+## Preparação dos dados e funções auxiliares
+
+O pequeno conjunto de funções abaixo evita repetir a leitura dos arquivos e a formatação dos resultados. `consultar()` mostra a consulta SQL e devolve seu resultado como DataFrame; as consultas permanecem visíveis no relatório. Nas questões seguintes, o invólucro Python é ocultado apenas para não mostrar a mesma consulta duas vezes.
+
+```{python}
+# Importa as ferramentas da biblioteca padrão para caminhos e banco em memória.
+from pathlib import Path
+import sqlite3
+
+# Importa pandas para organizar resultados e ferramentas de apresentação do Jupyter.
+import pandas as pd
+from IPython.display import Markdown, display
+
+# Localiza os scripts na mesma pasta deste documento Quarto.
+arquivo_loja = Path("Cria_Tabela_Loja.sql")
+arquivo_farmacia = Path("Cria_Tabela_Farmacia.sql")
+
+def abrir_banco(arquivo):
+    # Lê o script em UTF-8, aceitando também a marca de codificação BOM.
+    script = arquivo.read_text(encoding="utf-8-sig")
+    # Cria um banco temporário independente, sem arquivo físico.
+    conexao = sqlite3.connect(":memory:")
+    # Cria as tabelas e insere exatamente os registros fornecidos.
+    conexao.executescript(script)
+    # Devolve a conexão para que as consultas possam ser executadas.
+    return conexao
+
+def mostrar_sql(sql):
+    # Apresenta o SQL com destaque de sintaxe no HTML.
+    display(Markdown("```sql\n" + sql.strip() + "\n```"))
+
+def consultar(conexao, sql, exibir=True):
+    # Mostra a consulta e lê o resultado sem alterar o banco.
+    mostrar_sql(sql)
+    resultado = pd.read_sql_query(sql, conexao)
+    # Permite adiar a exibição quando for útil formatar ou reorganizar a tabela.
+    if exibir:
+        display(resultado)
+    return resultado
+
+def demonstrar_update(sql, consulta_depois):
+    # Recomeça com os dados originais para tornar cada exercício independente.
+    conexao = abrir_banco(arquivo_loja)
+    try:
+        mostrar_sql(sql)
+        # O contexto confirma a transação ao terminar e desfaz em caso de erro.
+        with conexao:
+            cursor = conexao.execute(sql)
+        print(f"Linhas alteradas: {cursor.rowcount}")
+        # Mostra o estado da tabela após a atualização.
+        resultado = consultar(conexao, consulta_depois)
+        return resultado
+    finally:
+        # Libera a conexão, inclusive se houver falha durante a execução.
+        conexao.close()
+
+# Mantém conexões iniciais para as consultas de leitura da loja e da farmácia.
+loja = abrir_banco(arquivo_loja)
+farmacia = abrir_banco(arquivo_farmacia)
+```
+
+::: {.callout-note}
+## PostgreSQL e SQLite
+
+O PostgreSQL impõe `NUMERIC(10,2)` como decimal exato com duas casas; o SQLite não impõe a precisão dessa declaração e pode usar ponto flutuante. Por isso, as demonstrações arredondam preços atualizados explicitamente e os custos da farmácia são somados primeiro em centavos inteiros. A divisão por `100.0` apresenta o resultado em reais, com formatação final em duas casas.
+
+Os scripts recebidos declaram chaves primárias na loja, mas **não declaram chaves estrangeiras**. Os relacionamentos são, portanto, lógicos, e não restrições efetivamente impostas. No SQLite, mesmo chaves estrangeiras declaradas precisam ser habilitadas por conexão com `PRAGMA foreign_keys = ON`; isso não cria restrições ausentes do esquema. As consultas usam recursos disponíveis nos dois sistemas. Em uma transação manual, ambos aceitam `BEGIN`, `COMMIT` e `ROLLBACK`.
+:::
+
+# Primeira parte — exercícios teóricos
+
+## 1. Duas vantagens de um banco de dados
+
+**Eficiência para consultar grandes volumes.** Um sistema gerenciador de banco de dados (SGBD) organiza o armazenamento e dispõe de um otimizador que escolhe como executar filtros, junções e agregações. Índices podem permitir encontrar poucas linhas sem ler a tabela inteira. O processamento pode ocorrer no servidor, devolvendo ao analista apenas o resultado necessário, em vez de carregar milhões de registros em uma planilha. O ganho depende da consulta, da distribuição dos dados, dos índices e dos recursos disponíveis; não é uma garantia de que toda consulta será rápida.
+
+**Integridade e controle de alterações concorrentes.** Restrições como `PRIMARY KEY`, `FOREIGN KEY`, `UNIQUE` e `CHECK` ajudam a impedir estados inválidos. Transações coordenam alterações relacionadas e controlam acessos simultâneos. Na loja, por exemplo, uma chave estrangeira de `itens_pedido.produto_id` para `produtos.id` impediria a inclusão de um item com um produto inexistente. Arquivos de texto e planilhas não oferecem, por padrão, o mesmo conjunto integrado de garantias de concorrência e integridade.
+
+## 2. Banco de dados, tabela e chaves
+
+Um **banco de dados** é um conjunto organizado de dados, acompanhado de sua estrutura e de regras de acesso e integridade. No modelo relacional, uma **tabela** representa um tipo de entidade ou relação; suas colunas descrevem atributos e suas linhas representam registros.
+
+A **chave primária** identifica cada linha de forma única e não admite valores nulos. Uma **chave estrangeira** exige que seus valores não nulos correspondam a uma chave referenciada, preservando a integridade entre tabelas. Uma chave estrangeira pode se repetir: vários pedidos podem pertencer ao mesmo cliente.
+
+| Tabela | Chave primária no script | Chaves estrangeiras possíveis |
+|---|---|---|
+| `clientes` | `id` | Nenhuma neste modelo |
+| `produtos` | `id` | Nenhuma neste modelo |
+| `pedidos` | `id` | `cliente_id` → `clientes.id` |
+| `itens_pedido` | `id` | `pedido_id` → `pedidos.id`; `produto_id` → `produtos.id` |
+
+O nome de uma coluna não cria automaticamente uma chave estrangeira. No arquivo recebido, as chaves primárias estão declaradas, mas as estrangeiras acima são apenas relações esperadas. Uma tentativa de adicionar a restrição de produto falharia enquanto existir a referência ao produto `21`, que não consta do cadastro.
+
+## 3. Tipos de JOIN e consequências para a amostra
+
+Uma junção combina linhas segundo uma condição, por exemplo `itens_pedido.produto_id = produtos.id`.
+
+| Junção | Linhas preservadas | Quando não há correspondência |
+|---|---|---|
+| `INNER JOIN` | Apenas combinações que satisfazem a condição | A linha sem correspondência não aparece |
+| `LEFT JOIN` | Todas as linhas da tabela à esquerda | Colunas da direita recebem `NULL` |
+| `RIGHT JOIN` | Todas as linhas da tabela à direita | Colunas da esquerda recebem `NULL` |
+| `FULL OUTER JOIN` | Todas as linhas de ambos os lados | O lado sem correspondência recebe `NULL` |
+
+Na loja, o `INNER JOIN` entre itens e produtos devolve 24 dos 25 itens: o item do produto `21` é excluído. Um `LEFT JOIN` a partir dos itens preserva os 25 registros e permite identificar o problema. `RIGHT JOIN` equivale a inverter os lados de um `LEFT JOIN`; `FULL OUTER JOIN` é útil para reconciliar cadastros e localizar registros exclusivos de cada fonte.
+
+**Preservar linhas não significa preservar a unidade de observação.** Ao juntar pedidos e itens, um pedido aparece uma vez por item correspondente. Isso é esperado em uma relação de um para muitos. Se ambos os lados tiverem várias linhas para a mesma chave, haverá todas as combinações correspondentes, potencialmente multiplicando registros e distorcendo médias e totais. Deve-se verificar unicidade, contagens e cardinalidade antes e depois da junção, ou agregar previamente na unidade necessária.
+
+Também é necessário cuidar dos filtros: após um `LEFT JOIN`, colocar `WHERE produtos.preco > 100` exclui linhas sem produto, pois a comparação com `NULL` não é verdadeira. Para preservar a tabela da esquerda e limitar apenas as correspondências, esse critério deve fazer parte da condição `ON`, quando essa for a intenção da análise.
+
+## 4. WHERE e HAVING
+
+`WHERE` filtra **linhas antes do agrupamento**. `HAVING` filtra **grupos depois da agregação**. Para selecionar clientes com pelo menos dois pedidos, a contagem ainda não existe no momento lógico em que `WHERE` é avaliado.
+
+```{python}
+#| echo: false
+exemplo_having = consultar(loja, """
+-- Agrupa os pedidos de cada cliente e retém grupos com dois ou mais pedidos.
+SELECT c.id, c.nome, COUNT(p.id) AS quantidade_pedidos
+FROM clientes AS c
+INNER JOIN pedidos AS p ON p.cliente_id = c.id
+GROUP BY c.id, c.nome
+HAVING COUNT(p.id) >= 2
+ORDER BY c.id;
+""")
+```
+
+O resultado está vazio porque, na base fornecida, cada cliente que comprou tem apenas um pedido. Isso não indica erro na consulta. Neste nível de agrupamento, o critério agregado deve estar em `HAVING`: `WHERE COUNT(p.id) >= 2` é inválido. Entretanto, não é correto dizer que `HAVING` é insubstituível em qualquer formulação: pode-se agregar em uma subconsulta ou CTE e aplicar `WHERE` ao resultado externo.
+
+## 5. Índices e seus custos
+
+Um **índice** é uma estrutura auxiliar que facilita localizar linhas a partir de uma ou mais colunas. Um índice B-tree, comum no PostgreSQL, pode acelerar buscas por igualdade, intervalos e algumas ordenações. Por exemplo, um índice em `pedidos(data_pedido)` pode ajudar uma consulta por um intervalo pequeno de datas.
+
+```sql
+-- Exemplo de criação de índice; não é necessário criá-lo para esta base pequena.
+CREATE INDEX idx_pedidos_data ON pedidos (data_pedido);
+```
+
+O otimizador decide se vale a pena utilizá-lo. Quando a consulta retorna grande parte da tabela, uma leitura sequencial pode ser mais eficiente. Em índices compostos, a ordem das colunas também influencia as consultas atendidas.
+
+Índices ocupam espaço e precisam ser mantidos em inserções, exclusões e atualizações das colunas indexadas. Índices em excesso aumentam o custo das escritas, do armazenamento e da manutenção, além de poderem competir por memória. No PostgreSQL, chaves primárias e restrições `UNIQUE` criam índices de suporte; a coluna que referencia uma chave estrangeira não recebe automaticamente um índice apenas por ser uma FK. A escolha deve acompanhar as consultas reais e ser avaliada com planos de execução, como `EXPLAIN`, em dados representativos.
+
+## 6. Propriedades ACID e UPDATE
+
+| Propriedade | Significado e aplicação |
+|---|---|
+| **Atomicidade** | Uma transação ocorre por inteiro ou é desfeita. Se uma etapa de atualização falhar, as alterações anteriores da mesma transação podem ser revertidas. |
+| **Consistência** | Uma transação válida preserva as regras de integridade definidas. O banco não conhece regras de negócio que não foram implementadas em restrições ou no procedimento de atualização. |
+| **Isolamento** | Controla como transações concorrentes observam e afetam os dados. As garantias dependem do nível de isolamento; não se deve presumir que todo nível equivale à execução estritamente sequencial. |
+| **Durabilidade** | Depois da confirmação bem-sucedida, o SGBD persiste as alterações segundo suas garantias e configuração de armazenamento. |
+
+Em um `UPDATE`, essas propriedades evitam alterações parciais e ajudam a coordenar operações simultâneas. Ainda assim, um comando logicamente incorreto pode ser confirmado: ACID não impede que alguém esqueça o `WHERE` e altere todos os produtos. É necessário revisar a condição, conferir os registros afetados e usar a transação adequadamente.
+
+```sql
+-- Exemplo para um banco persistente: agrupa alteração e conferência.
+BEGIN;
+
+-- Usa a chave primária para identificar exatamente um produto.
+UPDATE produtos
+SET preco = 79.90
+WHERE id = 1;
+
+-- Confere o resultado ainda dentro da transação.
+SELECT id, nome_produto, preco FROM produtos WHERE id = 1;
+
+-- Confirma a alteração; usar ROLLBACK em vez de COMMIT desfaria a transação.
+COMMIT;
+```
+
+O exemplo acima é ilustrativo e não altera a conexão usada nas respostas. Nos bancos em memória deste documento, o encerramento da conexão descarta os dados; isso é uma escolha de armazenamento temporário, não uma falha de durabilidade de um banco persistente.
+
+# Primeira parte — exercícios de SELECT
+
+## 3. Seleção simples de clientes
+
+`SELECT *` retorna todas as colunas. A ordenação por chave primária torna a apresentação determinística; sem `ORDER BY`, a ordem das linhas não é garantida.
+
+```{python}
+#| echo: false
+clientes = consultar(loja, """
+-- Lista todas as colunas de todos os clientes, em ordem de identificador.
+SELECT *
+FROM clientes
+ORDER BY id;
+""")
+```
+
+## 4. Projeção de nomes e e-mails
+
+A projeção escolhe apenas as colunas solicitadas, sem remover clientes.
+
+```{python}
+#| echo: false
+nomes_emails = consultar(loja, """
+-- Seleciona somente nome e e-mail; id é usado apenas para ordenar.
+SELECT nome, email
+FROM clientes
+ORDER BY id;
+""")
+```
+
+## 5. Produtos com preço maior que 100
+
+A comparação é estrita: um produto com preço exatamente igual a R$ 100 não atenderia ao critério.
+
+```{python}
+#| echo: false
+produtos_caros = consultar(loja, """
+-- Aplica o filtro de preço antes de apresentar as linhas.
+SELECT id, nome_produto, preco
+FROM produtos
+WHERE preco > 100
+ORDER BY preco DESC, id;
+""")
+```
+
+## 6. Pedidos do mais recente ao mais antigo
+
+```{python}
+#| echo: false
+pedidos_ordenados = consultar(loja, """
+-- DESC coloca datas mais recentes primeiro; id desempata datas iguais.
+SELECT id, cliente_id, data_pedido
+FROM pedidos
+ORDER BY data_pedido DESC, id;
+""")
+```
+
+## 7. Os cinco produtos mais caros
+
+`LIMIT 5` devolve até cinco linhas após a ordenação. O segundo critério resolve empates de forma reproduzível.
+
+```{python}
+#| echo: false
+cinco_mais_caros = consultar(loja, """
+-- Ordena por preço decrescente e mantém somente os cinco primeiros produtos.
+SELECT id, nome_produto, preco
+FROM produtos
+ORDER BY preco DESC, id
+LIMIT 5;
+""")
+```
+
+## 8. Preço médio dos produtos
+
+```{python}
+#| echo: false
+media_preco = consultar(loja, """
+-- AVG calcula a média dos preços não nulos, com peso igual por produto.
+SELECT AVG(preco) AS preco_medio
+FROM produtos;
+""", exibir=False)
+display(media_preco.style.format({"preco_medio": "R$ {:,.2f}"}, decimal=",", thousands="."))
+```
+
+O preço médio inicial é **R$ 88,86**. Trata-se da média do cadastro de produtos, sem ponderação pelas quantidades vendidas. `AVG` ignora valores nulos; nesta base, os 15 produtos têm preço informado.
+
+# Primeira parte — exercícios de JOIN
+
+## 9. Itens de pedido e nome do produto
+
+O enunciado pede `INNER JOIN`. A consulta retorna somente os itens com correspondência no cadastro de produtos.
+
+```{python}
+#| echo: false
+itens_com_produto = consultar(loja, """
+-- Associa cada item ao produto cadastrado por meio do identificador.
+SELECT i.id AS item_id, i.pedido_id, i.produto_id,
+       p.nome_produto, i.quantidade
+FROM itens_pedido AS i
+INNER JOIN produtos AS p ON p.id = i.produto_id
+ORDER BY i.id;
+""")
+```
+
+São retornados **24 itens**, embora existam 25 na origem. A consulta de diagnóstico abaixo preserva os itens da esquerda e identifica a referência sem correspondência.
+
+```{python}
+#| echo: false
+itens_sem_produto = consultar(loja, """
+-- A chave primária nula no lado direito identifica ausência de correspondência.
+SELECT i.id AS item_id, i.pedido_id, i.produto_id, i.quantidade
+FROM itens_pedido AS i
+LEFT JOIN produtos AS p ON p.id = i.produto_id
+WHERE p.id IS NULL
+ORDER BY i.id;
+""")
+```
+
+O item `25`, do pedido `12`, refere-se ao produto `21`. Seu nome e preço não podem ser recuperados da base recebida. Não se deve inventar esses valores nem interpretar sua ausência como preço zero.
+
+## 10. Todos os pedidos com o nome do cliente
+
+Usa-se `LEFT JOIN` para respeitar “todos os pedidos”, mesmo se futuramente surgir um pedido sem cliente correspondente. Na base atual, todos os clientes dos pedidos estão cadastrados e um `INNER JOIN` produziria as mesmas 12 linhas.
+
+```{python}
+#| echo: false
+pedidos_clientes = consultar(loja, """
+-- Preserva os pedidos e acrescenta o nome do cliente correspondente.
+SELECT pe.id AS pedido_id, pe.cliente_id, c.nome AS cliente,
+       pe.data_pedido
+FROM pedidos AS pe
+LEFT JOIN clientes AS c ON c.id = pe.cliente_id
+ORDER BY pe.id;
+""")
+```
+
+## 11. Pedidos, produtos, quantidades e preços
+
+As duas junções à esquerda preservam pedidos sem itens e itens sem cadastro de produto. Cada linha representa um item, e não um pedido distinto. Usa-se `i.produto_id`, preservando o identificador mesmo quando o produto não é encontrado.
+
+```{python}
+#| echo: false
+pedidos_itens = consultar(loja, """
+-- Combina as três tabelas, mantendo os registros incompletos para diagnóstico.
+SELECT pe.id AS pedido_id, pe.data_pedido, i.id AS item_id,
+       i.produto_id, p.nome_produto, i.quantidade, p.preco
+FROM pedidos AS pe
+LEFT JOIN itens_pedido AS i ON i.pedido_id = pe.id
+LEFT JOIN produtos AS p ON p.id = i.produto_id
+ORDER BY pe.id, i.id;
+""")
+```
+
+O resultado contém **25 linhas**, incluindo o item com produto ausente. O preço é unitário e atual no cadastro; não há uma coluna de preço histórico da venda no modelo fornecido.
+
+## 12. Pedidos posteriores a 2024-01-01
+
+“Após o dia” é interpretado como comparação estrita `>`, excluindo 1º de janeiro. O formato ISO `AAAA-MM-DD` permite a ordenação correta das datas armazenadas como texto no SQLite; no PostgreSQL, a coluna é efetivamente do tipo `DATE`.
+
+```{python}
+#| echo: false
+pedidos_filtrados = consultar(loja, """
+-- Mantém apenas pedidos posteriores à data de corte e acrescenta o cliente.
+SELECT pe.id AS pedido_id, c.nome AS cliente, pe.data_pedido
+FROM pedidos AS pe
+LEFT JOIN clientes AS c ON c.id = pe.cliente_id
+WHERE pe.data_pedido > '2024-01-01'
+ORDER BY pe.data_pedido, pe.id;
+""")
+```
+
+São encontrados **11 pedidos**, de 2 a 12 de janeiro de 2024.
+
+# Primeira parte — exercícios de UPDATE
+
+Cada exercício abaixo usa uma nova cópia em memória dos dados iniciais. Assim, o aumento de 10% do exercício 14 não influencia o exercício 15. Em um banco persistente, a repetição do exercício 14 acumularia aumentos; ele não é uma operação idempotente.
+
+## 13. Atualizar o preço de Camiseta Azul
+
+```{python}
+#| echo: false
+resultado_13 = demonstrar_update("""
+-- Atualiza apenas produtos que tenham exatamente o nome solicitado.
+UPDATE produtos
+SET preco = 79.90
+WHERE nome_produto = 'Camiseta Azul';
+""", """
+-- Confere os produtos com o nome solicitado, sem substituir por outro produto.
+SELECT id, nome_produto, preco
+FROM produtos
+WHERE nome_produto = 'Camiseta Azul';
+""")
+```
+
+O comando é válido, mas altera **zero linhas**, pois esse produto não está cadastrado. “Camiseta Básica” e “Camisa Polo Azul” são nomes diferentes. Em uma aplicação real, deve-se confirmar qual produto era pretendido e usar seu identificador; não há informação suficiente para fazer essa substituição aqui.
+
+## 14. Aumentar em 10% os preços inferiores a 50
+
+```{python}
+#| echo: false
+resultado_14 = demonstrar_update("""
+-- Aplica 10% de aumento somente aos preços inicialmente menores que 50.
+-- ROUND garante a apresentação monetária com duas casas na demonstração.
+UPDATE produtos
+SET preco = ROUND(preco * 1.10, 2)
+WHERE preco < 50;
+""", """
+-- Exibe o cadastro completo após a atualização para permitir a conferência.
+SELECT id, nome_produto, preco
+FROM produtos
+ORDER BY id;
+""")
+```
+
+São alterados **seis produtos**: ids 1, 4, 6, 9, 12 e 15. Por exemplo, R$ 29,90 passa para R$ 32,89 e R$ 49,90 passa para R$ 54,89. A condição é aplicada ao preço anterior à atualização; o último produto continua sendo atualizado mesmo que seu novo preço supere R$ 50.
+
+# Primeira parte — juntando tudo
+
+## 15. Corrigir preços inferiores a 20 e listar o produto mais caro de cada pedido
+
+Primeiro, atualizam-se somente os produtos com preço inferior a R$ 20 que aparecem em algum pedido. `EXISTS` verifica a presença sem multiplicar atualizações quando o produto participa de vários pedidos. A atualização e a consulta são executadas na mesma transação.
+
+Em seguida, uma CTE calcula os produtos de cada pedido. `DISTINCT` impede repetir o mesmo produto se ele aparecer em mais de uma linha do pedido; `DENSE_RANK` preserva todos os produtos empatados no maior preço. A ordenação explicita que preços desconhecidos ficam depois dos conhecidos. “Mais caro” significa **maior preço unitário**, sem multiplicar pela quantidade.
+
+```{python}
+#| echo: false
+# Cria uma cópia independente dos dados para a transação deste exercício.
+loja_15 = abrir_banco(arquivo_loja)
+
+sql_update_15 = """
+-- Corrige preços de produtos cadastrados que estejam presentes em pedidos.
+UPDATE produtos
+SET preco = 20.00
+WHERE preco < 20
+  AND EXISTS (
+      SELECT 1
+      FROM itens_pedido AS i
+      WHERE i.produto_id = produtos.id
+  );
+"""
+
+sql_consulta_15 = """
+-- Obtém produtos distintos por pedido, incluindo referências não cadastradas.
+WITH produtos_do_pedido AS (
+    SELECT DISTINCT pe.id AS pedido_id, pe.data_pedido, pe.cliente_id,
+           i.produto_id, p.nome_produto, p.preco
+    FROM pedidos AS pe
+    LEFT JOIN itens_pedido AS i ON i.pedido_id = pe.id
+    LEFT JOIN produtos AS p ON p.id = i.produto_id
+), classificados AS (
+    SELECT *,
+           -- Coloca preços conhecidos primeiro e mantém os empates.
+           DENSE_RANK() OVER (
+               PARTITION BY pedido_id
+               ORDER BY CASE WHEN preco IS NULL THEN 1 ELSE 0 END, preco DESC
+           ) AS posicao,
+           -- Conta referências de produto cujo preço não pode ser recuperado.
+           SUM(CASE WHEN produto_id IS NOT NULL AND preco IS NULL
+                    THEN 1 ELSE 0 END)
+               OVER (PARTITION BY pedido_id) AS produtos_sem_preco
+    FROM produtos_do_pedido
+)
+SELECT cl.pedido_id, c.nome AS cliente, cl.data_pedido,
+       cl.produto_id, cl.nome_produto, cl.preco AS maior_preco_conhecido,
+       cl.produtos_sem_preco
+FROM classificados AS cl
+LEFT JOIN clientes AS c ON c.id = cl.cliente_id
+WHERE cl.posicao = 1
+ORDER BY cl.pedido_id, cl.produto_id;
+"""
+
+try:
+    # Confirma as operações em conjunto ou desfaz em caso de erro.
+    with loja_15:
+        mostrar_sql(sql_update_15)
+        cursor_15 = loja_15.execute(sql_update_15)
+        print(f"Linhas alteradas: {cursor_15.rowcount}")
+        resultado_15 = consultar(loja_15, sql_consulta_15)
+finally:
+    # Descarta o banco temporário após a demonstração.
+    loja_15.close()
+```
+
+São atualizados o **Boné Vermelho**, de R$ 15 para R$ 20, e a **Meia Algodão**, de R$ 9,90 para R$ 20. O pedido 12 contém um produto sem cadastro. Portanto, seu resultado é o maior preço **conhecido**; não é possível assegurar que seja o maior preço de todos os produtos do pedido. Essa limitação é indicada por `produtos_sem_preco`.
+
+O modelo não guarda o preço na data da compra. Uma atualização em `produtos.preco` afeta o preço exibido em todos os pedidos que referenciam esse produto, mas não demonstra qual valor foi efetivamente pago no passado.
+
+# Segunda parte — farmácia de manipulação
+
+## Estrutura, unidades e cálculo dos custos
+
+O arquivo recebido cria a tabela `Gasto_Insumos`, e não uma tabela chamada `produção`. Suas colunas são `Mês`, `Dia`, `Medicamento` e `Insumo1` a `Insumo4`. No PostgreSQL, nomes criados sem aspas são convertidos para minúsculas; por isso, as consultas usam `"mês"` ao delimitar essa coluna com aspas. Cada linha representa uma produção; não há uma coluna com o número de comprimidos, cápsulas ou unidades finais. Assim, **quantidade produzida** será o número de produções registradas, obtido com `COUNT(*)`.
+
+O custo de insumos de uma produção é:
+
+$$
+C = 0{,}10 I_1 + 0{,}15 I_2 + 0{,}30 I_3 + 0{,}35 I_4,
+$$
+
+em que $I_j$ é a quantidade, em miligramas, do insumo $j$. Para evitar acúmulo de erros de ponto flutuante na soma, calcula-se primeiro $C_{\text{centavos}} = 10 I_1 + 15 I_2 + 30 I_3 + 35 I_4$, um inteiro. O custo em reais é obtido dividindo o resultado por 100.
+
+Esse valor inclui apenas os quatro insumos: não representa o custo completo de produção, que poderia incluir mão de obra, embalagem, perdas e outros custos não informados. O ano de 2020 é dado pelo enunciado, pois não existe coluna de ano no arquivo.
+
+## 16. Menor custo com insumos em julho
+
+Interpreta-se a questão como o menor custo de **uma produção registrada em julho**, e não como o total mensal ou o menor custo diário. O filtro usa a grafia efetivamente encontrada na origem.
+
+```{python}
+#| echo: false
+menor_custo_julho = consultar(farmacia, """
+-- Calcula o custo de cada produção de julho e seleciona o menor valor.
+SELECT MIN(10 * Insumo1 + 15 * Insumo2 + 30 * Insumo3 + 35 * Insumo4)
+           / 100.0 AS menor_custo_reais
+FROM Gasto_Insumos
+WHERE "mês" = 'Julho';
+""", exibir=False)
+display(menor_custo_julho.style.format({"menor_custo_reais": "R$ {:,.2f}"}, decimal=",", thousands="."))
+```
+
+O menor custo é **R$ 81,70**. Para conferir quais registros atingem esse valor, utiliza-se a consulta complementar abaixo, que também preservaria eventuais empates.
+
+```{python}
+#| echo: false
+producao_menor_custo = consultar(farmacia, """
+-- Calcula o custo em centavos para cada produção do mês.
+WITH julho AS (
+    SELECT *, 10 * Insumo1 + 15 * Insumo2 + 30 * Insumo3
+              + 35 * Insumo4 AS custo_centavos
+    FROM Gasto_Insumos
+    WHERE "mês" = 'Julho'
+)
+-- Recupera todas as produções empatadas no menor custo.
+SELECT "mês", Dia, Medicamento, Insumo1, Insumo2, Insumo3, Insumo4,
+       custo_centavos / 100.0 AS custo_reais
+FROM julho
+WHERE custo_centavos = (SELECT MIN(custo_centavos) FROM julho)
+ORDER BY Dia, Medicamento;
+""")
+```
+
+## 17. Quantidade de produções por medicamento e mês
+
+A grafia `Fevereivo` é normalizada apenas no resultado, sem editar os dados originais. O agrupamento conta linhas por mês e medicamento; a ordenação usa a sequência do calendário, em vez da ordem alfabética.
+
+```{python}
+#| echo: false
+quantidade_mensal = consultar(farmacia, """
+-- Padroniza a grafia do mês em uma tabela intermediária da consulta.
+WITH producao AS (
+    SELECT CASE WHEN "mês" = 'Fevereivo' THEN 'Fevereiro'
+                ELSE "mês" END AS mes,
+           Medicamento
+    FROM Gasto_Insumos
+)
+-- Conta os registros em cada combinação de mês e medicamento.
+SELECT mes, Medicamento, COUNT(*) AS quantidade_producoes
+FROM producao
+GROUP BY mes, Medicamento
+ORDER BY CASE mes
+    WHEN 'Janeiro' THEN 1 WHEN 'Fevereiro' THEN 2 WHEN 'Março' THEN 3
+    WHEN 'Abril' THEN 4 WHEN 'Maio' THEN 5 WHEN 'Junho' THEN 6
+    WHEN 'Julho' THEN 7 WHEN 'Agosto' THEN 8 WHEN 'Setembro' THEN 9
+    WHEN 'Outubro' THEN 10 WHEN 'Novembro' THEN 11 WHEN 'Dezembro' THEN 12
+    END, Medicamento;
+""", exibir=False)
+```
+
+O bloco seguinte apenas reorganiza o resultado já calculado pelo SQL em uma tabela de leitura mais compacta. A soma de todas as células de medicamentos deve corresponder ao total de registros da origem.
+
+```{python}
+# Registra a ordem do calendário para a apresentação da tabela.
+meses = ["Janeiro", "Fevereiro", "Março", "Abril", "Maio", "Junho",
+         "Julho", "Agosto", "Setembro", "Outubro", "Novembro", "Dezembro"]
+
+# Coloca cada medicamento em uma coluna, sem recalcular as contagens do SQL.
+tabela_mensal = quantidade_mensal.pivot(
+    index="mes", columns="Medicamento", values="quantidade_producoes"
+).reindex(meses)
+
+# Acrescenta totais por mês e por medicamento para facilitar a conferência.
+tabela_mensal["Total"] = tabela_mensal.sum(axis=1)
+tabela_mensal.loc["Total"] = tabela_mensal.sum(axis=0)
+display(tabela_mensal)
+```
+
+São **1.999 produções**: 491 do medicamento A, 518 do B, 480 do C e 510 do D. Julho tem 196 registros, o maior volume mensal da base. Essas contagens não medem massa produzida nem número de doses.
+
+## 18. Custo total anual por tipo de medicamento
+
+```{python}
+#| echo: false
+custos_anuais = consultar(farmacia, """
+-- Soma os custos em centavos dentro de cada tipo de medicamento.
+SELECT Medicamento, COUNT(*) AS quantidade_producoes,
+       SUM(10 * Insumo1 + 15 * Insumo2 + 30 * Insumo3 + 35 * Insumo4)
+           / 100.0 AS custo_total_reais
+FROM Gasto_Insumos
+GROUP BY Medicamento
+ORDER BY Medicamento;
+""", exibir=False)
+display(custos_anuais.style.format({"custo_total_reais": "R$ {:,.2f}"}, decimal=",", thousands="."))
+```
+
+O custo anual é **R$ 87.856,85 para A**, **R$ 70.946,75 para B**, **R$ 86.987,85 para C** e **R$ 89.724,45 para D**, totalizando **R$ 335.515,90**. O medicamento B tem o maior número de produções, mas o menor custo total de insumos; portanto, volume de registros e gasto não são medidas equivalentes. O medicamento D concentra o maior custo anual.
+
+# Conferência e conclusão
+
+Os testes abaixo verificam resultados que poderiam ser afetados por uma carga incompleta dos arquivos, uma junção que excluísse registros sem indicação ou uma alteração indevida no estado inicial dos preços. Os valores monetários são comparados em centavos.
+
+```{python}
+# Confere as dimensões das quatro tabelas originais da loja.
+for tabela, esperado in [("clientes", 20), ("produtos", 15),
+                         ("pedidos", 12), ("itens_pedido", 25)]:
+    observado = loja.execute(f"SELECT COUNT(*) FROM {tabela}").fetchone()[0]
+    assert observado == esperado, f"Contagem inesperada em {tabela}."
+
+# Confere o efeito das junções e a preservação dos dados incompletos.
+assert len(itens_com_produto) == 24
+assert len(itens_sem_produto) == 1 and itens_sem_produto.iloc[0]["produto_id"] == 21
+assert len(pedidos_itens) == 25 and pedidos_itens["preco"].isna().sum() == 1
+assert len(pedidos_filtrados) == 11
+assert round(media_preco.iloc[0, 0] * 100) == 8886
+assert resultado_13.empty
+
+# Verifica exemplos do aumento de 10% e a ausência de efeito cumulativo.
+precos_14 = resultado_14.set_index("id")["preco"]
+assert round(precos_14.loc[1] * 100) == 3289
+assert round(precos_14.loc[12] * 100) == 5489
+assert round(resultado_15.loc[resultado_15["pedido_id"] == 7,
+                             "maior_preco_conhecido"].iloc[0] * 100) == 2000
+assert resultado_15["pedido_id"].nunique() == 12
+
+# Reconcilia contagens e custos da farmácia com os controles da origem.
+assert farmacia.execute("SELECT COUNT(*) FROM Gasto_Insumos").fetchone()[0] == 1999
+assert tabela_mensal.loc["Total", "Total"] == 1999
+assert round(menor_custo_julho.iloc[0, 0] * 100) == 8170
+custos_esperados = {"A": 8785685, "B": 7094675, "C": 8698785, "D": 8972445}
+for linha in custos_anuais.itertuples(index=False):
+    assert round(linha.custo_total_reais * 100) == custos_esperados[linha.Medicamento]
+
+# Encerra as conexões de leitura depois de todas as verificações.
+loja.close()
+farmacia.close()
+print("Conferências concluídas: contagens, junções, atualizações e custos consistentes.")
+```
+
+As respostas mostram que uma consulta correta exige definir a unidade de observação e verificar o cadastro usado nas junções. Na loja, o produto ausente impede uma afirmação completa sobre o maior preço de um pedido; na farmácia, os totais dependem da unidade dos preços e da interpretação de cada registro como uma produção. Essas condições foram explicitadas em vez de corrigidas por suposição.
+
+## Fontes e documentação
+
+- Enunciado: PDF da 2ª lista, disponível nesta pasta.
+- Dados: `Cria_Tabela_Loja.sql` e `Cria_Tabela_Farmacia.sql`, fornecidos com a atividade.
+- Referência de estrutura e apresentação: `../1a_lista/1a_lista.qmd`.
+- [PostgreSQL: consultas e junções](https://www.postgresql.org/docs/current/queries-table-expressions.html), [índices](https://www.postgresql.org/docs/current/indexes.html) e [isolamento de transações](https://www.postgresql.org/docs/current/transaction-iso.html).
+- [SQLite: tipos de dados](https://www.sqlite.org/datatype3.html) e [chaves estrangeiras](https://www.sqlite.org/foreignkeys.html).

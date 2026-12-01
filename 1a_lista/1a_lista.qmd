@@ -1,0 +1,573 @@
+---
+title: "1ª Lista de Exercícios"
+subtitle: "Ciência dos Dados - 2º/2026"
+author: "Patrick Barcellos Maciel"
+lang: pt-BR
+jupyter: python3
+format:
+  html:
+    toc: true
+    toc-depth: 3
+    toc-expand: true
+    toc-title: "Conteúdo"
+    code-fold: false
+    df-print: paged
+    embed-resources: true
+execute:
+  echo: true
+  warning: false
+  error: false
+---
+
+# Introdução
+
+## 1. Linguagem de programação, compilador e interpretador
+
+Uma linguagem de programação é um sistema formal usado para escrever instruções que podem ser processadas por um computador. Ela possui uma sintaxe, que determina como comandos válidos são escritos, e uma semântica, que determina o significado desses comandos. Por meio de variáveis, operadores, estruturas condicionais, repetições e funções, uma linguagem permite representar algoritmos de maneira organizada e reproduzível.
+
+Entretanto, o computador não executa diretamente um texto escrito em Python, R ou outra linguagem de alto nível. Esse texto precisa ser analisado e convertido para uma forma que a máquina consiga processar. Nesse processo, dois conceitos importantes são:
+
+- Compilador: traduz o programa antes de sua execução. Em geral, ele recebe o código-fonte completo, verifica diversos tipos de erro e produz código de máquina ou uma representação intermediária. Como parte do trabalho de tradução já foi realizada, a execução posterior pode ser mais rápida;
+- Interpretador: analisa e executa as instruções durante a execução do programa. Isso facilita o uso interativo e os testes, pois não é necessário produzir manualmente um arquivo executável antes de cada execução.
+
+Essa distinção não é absoluta. Implementações modernas frequentemente combinam as duas estratégias. Por exemplo, o Python costuma transformar o código-fonte em bytecode (código intermediário gerado por um compilador a partir do código-fonte de um programa) e depois executá-lo em uma máquina virtual. O R também analisa o código antes de avaliá-lo. Assim, dizer que Python e R são linguagens “interpretadas” descreve seu modo habitual de uso, mas simplifica o funcionamento interno de suas implementações.
+
+## 2. Estruturas de `if`, `for` e funções em R e Python
+
+O comando `if` executa um bloco somente quando uma condição é verdadeira. O comando `for` repete um bloco para cada elemento de uma sequência. Uma função reúne instruções sob um nome e pode receber argumentos e devolver um resultado.
+
+### Estruturas em R
+
+O código abaixo é apresentado como referência sintática.
+
+```r
+# Define uma idade para o exemplo da estrutura condicional
+idade <- 20
+
+# Verifica se a idade satisfaz a condição
+if (idade >= 18) {
+  # Executa esta linha quando a condição é verdadeira
+  print("Pessoa maior de idade")
+} else {
+  # Executa esta linha quando a condição é falsa
+  print("Pessoa menor de idade")
+}
+
+# Cria um vetor com três valores
+valores <- c(2, 4, 6)
+
+# Percorre cada elemento do vetor
+for (valor in valores) {
+  # Mostra o elemento da iteração atual
+  print(valor)
+}
+
+# Define uma função com um argumento chamado numero
+dobrar <- function(numero) {
+  # Multiplica o argumento por dois
+  resultado <- numero * 2
+  # Devolve o resultado
+  return(resultado)
+}
+
+# Chama a função e mostra o valor devolvido
+print(dobrar(5))
+```
+
+### Estruturas em Python
+
+Em Python, a indentação define quais linhas pertencem a cada bloco.
+
+```{python}
+# Define uma idade para o exemplo da estrutura condicional
+idade = 20
+
+# Verifica se a idade satisfaz a condição
+if idade >= 18:
+    # Executa esta linha quando a condição é verdadeira
+    print("Pessoa maior de idade")
+else:
+    # Executa esta linha quando a condição é falsa
+    print("Pessoa menor de idade")
+
+# Cria uma lista com três valores
+valores = [2, 4, 6]
+
+# Percorre cada elemento da lista
+for valor in valores:
+    # Mostra o elemento da iteração atual
+    print(valor)
+
+# Define uma função com um argumento chamado numero
+def dobrar(numero):
+    # Multiplica o argumento por dois
+    resultado = numero * 2
+    # Devolve o resultado
+    return resultado
+
+# Chama a função e mostra o valor devolvido
+print(dobrar(5))
+```
+
+## 3. Função própria para calcular a média
+
+### Solução em R
+
+```r
+# Define uma função que recebe um vetor de valores
+minha_media <- function(valores) {
+  # Interrompe a função se a entrada não tiver dez elementos
+  if (length(valores) != 10) {
+    stop("A entrada deve conter exatamente 10 números.")
+  }
+  # Inicia o acumulador da soma
+  total <- 0
+  # Inicia o contador de observações
+  quantidade <- 0
+  # Percorre cada número recebido
+  for (valor in valores) {
+    # Adiciona o número atual à soma acumulada
+    total <- total + valor
+    # Acrescenta uma unidade ao contador
+    quantidade <- quantidade + 1
+  }
+  # Divide a soma pela quantidade e devolve a média
+  return(total / quantidade)
+}
+
+# Cria uma entrada de teste com dez números
+exemplo <- c(2, 4, 6, 8, 10, 12, 14, 16, 18, 20)
+
+# Executa a função; o resultado esperado é 11
+minha_media(exemplo)
+```
+
+### Solução em Python
+
+```{python}
+# Define uma função que recebe uma lista de valores
+def minha_media(valores):
+    # Interrompe a função se a entrada não tiver dez elementos
+    if len(valores) != 10:
+        raise ValueError("A entrada deve conter exatamente 10 números.")
+    # Inicia o acumulador da soma
+    total = 0
+    # Inicia o contador de observações
+    quantidade = 0
+    # Percorre cada número recebido
+    for valor in valores:
+        # Adiciona o número atual à soma acumulada
+        total = total + valor
+        # Acrescenta uma unidade ao contador
+        quantidade = quantidade + 1
+    # Divide a soma pela quantidade e devolve a média
+    return total / quantidade
+
+# Cria uma entrada de teste com dez números
+exemplo_media = [2, 4, 6, 8, 10, 12, 14, 16, 18, 20]
+
+# Executa a função e guarda o resultado
+resultado_media = minha_media(exemplo_media)
+
+# Mostra o resultado da função
+print(f"Média calculada: {resultado_media}")
+```
+
+## 4. Função própria para encontrar o maior número
+
+Para encontrar o maior valor sem utilizar `max()`, o primeiro elemento é adotado como maior provisório. Em seguida, cada um dos demais valores é comparado com ele. Sempre que um valor maior é encontrado, a variável é atualizada.
+
+### Solução em R
+
+```r
+# Define uma função que recebe um vetor de valores
+n_maior <- function(valores) {
+  # Interrompe a função se a entrada não tiver dez elementos
+  if (length(valores) != 10) {
+    stop("A entrada deve conter exatamente 10 números.")
+  }
+  # Usa o primeiro elemento como maior valor provisório
+  maior <- valores[1]
+  # Percorre os elementos a partir do segundo
+  for (valor in valores[-1]) {
+    # Verifica se o valor atual supera o maior já encontrado
+    if (valor > maior) {
+      # Atualiza o maior valor
+      maior <- valor
+    }
+  }
+  # Devolve o maior número encontrado
+  return(maior)
+}
+
+# Cria uma entrada de teste com dez números
+exemplo <- c(8, -2, 15, 4, 11, 3, 9, 1, 7, 6)
+
+# Executa a função
+print(n_maior(exemplo))
+```
+
+### Solução em Python
+
+```{python}
+# Define uma função que recebe uma lista de valores
+def n_maior(valores):
+    # Interrompe a função se a entrada não tiver dez elementos
+    if len(valores) != 10:
+        raise ValueError("A entrada deve conter exatamente 10 números.")
+    # Usa o primeiro elemento como maior valor provisório
+    maior = valores[0]
+    # Percorre os elementos a partir do segundo
+    for valor in valores[1:]:
+        # Verifica se o valor atual supera o maior já encontrado
+        if valor > maior:
+            # Atualiza o maior valor
+            maior = valor
+    # Devolve o maior número encontrado
+    return maior
+
+# Cria uma entrada de teste com dez números
+exemplo_maior = [8, -2, 15, 4, 11, 3, 9, 1, 7, 6]
+
+# Executa a função e guarda o resultado
+resultado_maior = n_maior(exemplo_maior)
+
+# Mostra o resultado da função
+print(f"Maior número: {resultado_maior}")
+```
+
+## 5. Os 50 primeiros valores da sequência de Fibonacci
+
+A sequência começa em 0 e 1. A cada iteração, o valor atual é colocado na lista e o par de números é atualizado. O novo valor atual passa a ser a soma dos dois valores anteriores.
+
+```{python}
+# Define uma função cujo padrão é produzir cinquenta termos
+def fibonacci(quantidade=50):
+    # Cria a lista que receberá os termos
+    sequencia = []
+    # Define o primeiro termo
+    anterior = 0
+    # Define o segundo termo
+    atual = 1
+    # Repete o procedimento pela quantidade solicitada
+    for _ in range(quantidade):
+        # Acrescenta o termo corrente à lista
+        sequencia.append(anterior)
+        # Avança o par de termos
+        anterior, atual = atual, anterior + atual
+    # Devolve a sequência construída
+    return sequencia
+
+# Gera os cinquenta primeiros termos
+fibonacci_50 = fibonacci(50)
+
+# Mostra a sequência
+print(fibonacci_50)
+```
+
+## 6. Razão entre números consecutivos de Fibonacci
+
+A razão não pode ser calculada para o par inicial (1/0). Por isso, o cálculo começa em (F2/F1).
+
+```{python}
+# Cria a lista que receberá as razões consecutivas
+razoes_fibonacci = []
+
+# Percorre os índices a partir do terceiro termo
+for indice in range(2, len(fibonacci_50)):
+    # Divide o termo atual pelo termo anterior
+    razao = fibonacci_50[indice] / fibonacci_50[indice - 1]
+    # Acrescenta a razão à lista
+    razoes_fibonacci.append(razao)
+
+# Guarda a última razão calculada
+ultima_razao = razoes_fibonacci[-1]
+
+# Mostra as dez últimas razões
+print("Dez últimas razões:")
+print(razoes_fibonacci[-10:])
+
+# Mostra a última razão com doze casas decimais
+print(f"Última razão: {ultima_razao:.12f}")
+```
+
+## 7. Classe e instância
+
+Uma classe é uma especificação para determinado tipo de objeto. Ela define quais dados esse objeto possui, chamados atributos, e quais operações ele pode realizar, chamadas métodos.
+
+Uma instância é um objeto concreto criado a partir de uma classe. Cada instância possui seu próprio estado. Por exemplo, duas instâncias de uma classe que representa sensores podem ter identificadores e medições diferentes, embora compartilhem os mesmos métodos definidos pela classe.
+
+Na programação orientada a objetos, essa separação permite reunir dados e comportamentos relacionados, reutilizar uma mesma estrutura e criar vários objetos independentes com regras comuns.
+
+## 8. Classe `OperacaoCredito`
+
+A classe abaixo representa uma operação de crédito específica, como um empréstimo concedido a um cliente. Seus atributos são o identificador da operação, o valor exposto em caso de inadimplência, a probabilidade estimada de inadimplência e a parcela da exposição que se espera perder caso ela ocorra.
+
+```{python}
+# Define um tipo de objeto que representa uma operação de crédito
+class OperacaoCredito:
+    # Recebe as informações necessárias ao criar uma operação
+    def __init__(self, identificador, valor_exposto, probabilidade_inadimplencia, percentual_perda):
+        # Guarda um código para identificar a operação
+        self.identificador = identificador
+        # Guarda o valor que estará exposto se houver inadimplência
+        self.valor_exposto = valor_exposto
+        # Guarda a probabilidade estimada de inadimplência, entre 0 e 1
+        self.probabilidade_inadimplencia = probabilidade_inadimplencia
+        # Guarda a parcela estimada da exposição que não será recuperada
+        self.percentual_perda = percentual_perda
+
+    # Calcula a perda média esperada para a operação
+    def calcular_perda_esperada(self):
+        # Multiplica exposição, probabilidade de inadimplência e percentual de perda
+        perda = (
+            self.valor_exposto
+            * self.probabilidade_inadimplencia
+            * self.percentual_perda
+        )
+        # Devolve o valor calculado
+        return perda
+
+# Cria uma instância para um empréstimo específico
+emprestimo_001 = OperacaoCredito("EMP-001", 10000, 0.05, 0.40)
+
+# Calcula e mostra a perda esperada dessa operação
+print(emprestimo_001.calcular_perda_esperada())
+```
+
+O resultado `200.0` representa a perda esperada do empréstimo, sendo R$ 10.000 de valor exposto x 5% de probabilidade de inadimplência x 40% de perda caso ela ocorra, resultando em R$ 200.
+
+## 9. Conversão de DNA para RNA
+
+DNA e RNA usam as bases `A`, `C` e `G`. A diferença relevante para esta conversão é que a Timina (`T`) do DNA deve ser substituída pela Uracila (`U`) no RNA. A função aceita entradas em maiúsculas ou minúsculas e verifica se todas as bases são válidas.
+
+```{python}
+# Define uma função que recebe uma sequência de DNA
+def dna_para_rna(dna):
+    # Converte a entrada para maiúsculas
+    dna = dna.upper()
+    # Cria uma string vazia para construir o RNA
+    rna = ""
+    # Percorre cada base da sequência
+    for base in dna:
+        # Interrompe a função se a base for inválida
+        if base not in "ACGT":
+            raise ValueError(f"Base inválida encontrada: {base}")
+        # Substitui Timina por Uracila
+        if base == "T":
+            rna = rna + "U"
+        else:
+            # Mantém A, C e G sem alteração
+            rna = rna + base
+    # Devolve a sequência construída
+    return rna
+
+# Converte o exemplo do enunciado
+rna_exemplo = dna_para_rna("GCATATAC")
+
+# Mostra a sequência convertida
+print(f"RNA obtido: {rna_exemplo}")
+```
+
+Desse modo, a entrada `GCATATAC` é convertida corretamente para `GCAUAUAC`.
+
+# DataFrame
+
+## 1. Razão entre o PIB per capita de cada país e o dos EUA
+
+```{python}
+
+# Importa pandas para ler e analisar os dados
+import pandas as pd
+# Importa função para apresentar resultados
+from IPython.display import display
+
+# Lê planilha com os dados de PIB per capita do Maddison
+pib_per_capita = pd.read_excel("C:/Users/patri/OneDrive/Área de Trabalho/dados/GDP_pc_Maddison_2020.xlsx")
+
+# Transforma o ano no índice para alinhar as comparações
+pib_por_ano = pib_per_capita.set_index("year")
+
+# Divide cada coluna pela coluna dos EUA, linha a linha
+razao_pib = pib_por_ano.div(pib_por_ano["United States"], axis="index")
+
+# Seleciona duas colunas para uma amostra legível.
+amostra_razoes = razao_pib[["Brazil", "United States"]].head(10)
+
+# Exibe a amostra com duas casas decimais
+display(amostra_razoes.round(2))
+```
+
+O dataframe `razao_pib` contém 69 anos, de 1950 a 2018, e 169 países. A coluna dos EUA é sempre igual a 1. Uma razão de 0,5 significa que o PIB per capita do país corresponde à metade do valor estadunidense naquele ano.
+
+## 2. Países que tiveram razão acima de 0,5
+
+```{python}
+# Compara cada razão com o limite de 0,5
+acima_de_05 = razao_pib > 0.5
+
+# Verifica se cada país superou o limite em algum ano
+superou_em_algum_ano = acima_de_05.any(axis="index")
+
+# Seleciona e ordena os nomes dos países que atendem ao critério
+paises_acima_de_05 = sorted(
+    razao_pib.columns[superou_em_algum_ano].tolist()
+)
+
+# Remove somente EUA para a contagem
+paises_sem_eua = [
+    pais for pais in paises_acima_de_05 if pais != "United States"
+]
+
+# Organiza a lista completa em um dataframe
+lista_paises = pd.DataFrame({"País": paises_acima_de_05})
+
+# Exibe a lista de países
+display(lista_paises)
+```
+
+Pela leitura literal do enunciado, os Estados Unidos permanecem na lista porque sua razão é 1 em todos os anos. Desconsiderando o próprio país de referência, 47 outras economias superaram 0,5 em pelo menos um ano.
+
+## 3. Razão média durante os anos acima de 0,5
+
+```{python}
+# Mantém apenas razões acima de 0,5
+razoes_validas = razao_pib.where(razao_pib > 0.5)
+
+# Calcula a média de cada país com os valores mantidos
+medias_por_pais = razoes_validas.mean(axis="index")
+
+# Conta quantos anos contribuíram para cada média
+anos_por_pais = razoes_validas.count(axis="index")
+
+# Reúne a média e o número de anos em uma tabela
+resumo_razoes = pd.DataFrame(
+    {
+        "razao_media": medias_por_pais,
+        "anos_acima": anos_por_pais,
+    }
+)
+
+# Mantém países com pelo menos um ano válido
+resumo_razoes = resumo_razoes[resumo_razoes["anos_acima"] > 0]
+
+# Ordena da maior para a menor média
+resumo_razoes = resumo_razoes.sort_values("razao_media", ascending=False)
+
+# Nomeia o índice da tabela
+resumo_razoes.index.name = "País"
+
+# Exibe as médias com quatro casas decimais
+display(resumo_razoes.round({"Razão média": 4}))
+```
+
+Considerando apenas os anos em que cada país teve PIB per capita superior à metade do valor dos EUA, o Qatar apresentou, em média, cerca de 2,10 vezes o PIB per capita estadunidense durante 60 anos. Já o Uruguai ultrapassou esse limite somente uma vez e por pouco, atingindo cerca de 50,1% do valor dos EUA , portanto sua média é pouco representativa e não deve ser comparada diretamente com médias calculadas usando muitas décadas.
+
+## 4. Número de publicações por tipo e ano
+
+```{python}
+# Lê a planilha com a amostra de publicações
+publicacoes = pd.read_excel("C:/Users/patri/OneDrive/Área de Trabalho/dados/Scholar_Amostra.xlsx")
+
+# Conta publicações sem ano informado
+numero_anos_ausentes = int(publicacoes["PUB_YEAR"].isna().sum())
+
+# Cria uma cópia somente com anos conhecidos
+publicacoes_com_ano = publicacoes.dropna(subset=["PUB_YEAR"]).copy()
+
+# Converte os anos restantes para números inteiros
+publicacoes_com_ano["PUB_YEAR"] = publicacoes_com_ano["PUB_YEAR"].astype(int)
+
+# Agrupa por tipo de documento e ano
+publicacoes_por_tipo_ano = (
+    publicacoes_com_ano
+    .groupby(["PUB_TYPE", "PUB_YEAR"])
+    .size()
+    .reset_index(name="Número de publicações")
+)
+# Ordena por frequência e define desempates
+publicacoes_por_tipo_ano = publicacoes_por_tipo_ano.sort_values(
+    by=["Número de publicações", "PUB_TYPE", "PUB_YEAR"],
+    ascending=[False, True, True],
+).reset_index(drop=True)
+
+# Informa o tratamento dos valores ausentes
+print(f"Publicações na base: {len(publicacoes)}")
+print(f"Publicações sem ano: {numero_anos_ausentes}")
+print(f"Publicações usadas nesta questão: {len(publicacoes_com_ano)}")
+
+# Exibe todas as combinações ordenadas
+display(publicacoes_por_tipo_ano)
+```
+
+## 5. Número médio de citações por tipo de documento
+
+```{python}
+# Agrupa todas as publicações por tipo
+citacoes_por_tipo = publicacoes.groupby("PUB_TYPE").agg(
+    # Conta as publicações de cada grupo.
+    Número_de_publicações=("NUM_CITATIONS", "size"),
+    # Calcula a média aritmética das citações.
+    Média_de_citações=("NUM_CITATIONS", "mean"),
+)
+
+# Ordena da maior para a menor média
+citacoes_por_tipo = citacoes_por_tipo.sort_values(
+    "Média_de_citações", ascending=False
+)
+
+# Nomeia o índice da tabela
+citacoes_por_tipo.index.name = "Tipo de documento"
+
+# Exibe as médias com duas casas decimais
+display(citacoes_por_tipo.round({"Média_de_citações": 2}))
+```
+
+## 6. Categorias populacionais na região Sul
+
+```{python}
+# Lê somente as colunas relevantes da REGIC
+regic = pd.read_excel("C:/Users/patri/OneDrive/Área de Trabalho/dados/REGIC2018_Cidades_v2.xlsx", sheet_name="Base de dados por Cidades")
+
+# Define as siglas da região Sul
+estados_sul = ["PR", "SC", "RS"]
+
+# Filtra as linhas da região Sul
+regic_sul = regic[regic["UF"].isin(estados_sul)].copy()
+
+# Define seis limites para formar cinco intervalos
+limites_populacao = [0, 5_000, 10_000, 20_000, 100_000, float("inf")]
+
+# Define os rótulos dos intervalos
+rotulos_populacao = [
+    "Até 5 mil",
+    "5.001 a 10 mil",
+    "10.001 a 20 mil",
+    "20.001 a 100 mil",
+    "Acima de 100 mil",
+]
+
+# Classifica a população de cada linha
+regic_sul["Categoria populacional"] = pd.cut(
+    regic_sul["VAR01"],
+    bins=limites_populacao,
+    labels=rotulos_populacao,
+    include_lowest=True,
+    right=True,
+)
+
+# Conta as observações e preserva a ordem das faixas
+contagem_populacional = (
+    regic_sul["Categoria populacional"]
+    .value_counts(sort=False)
+    .rename_axis("Categoria populacional")
+    .reset_index(name="Número de cidades")
+)
+
+# Exibe a distribuição final
+display(contagem_populacional)
+```
+
+# Declaração
+
+Declaro que, para a elaboração desta atividade, utilizei a ferramenta ChatGPT exclusivamente para tirar dúvidas em relação à sintaxe em Python e identificar erros. Assumo total responsabilidade pela autoria, validação dos resultados e integridade do conteúdo final apresentado.
