@@ -1,0 +1,638 @@
+---
+title: "3ª Lista - Análise Exploratória de Avaliações de Filmes"
+subtitle: "Ciência de Dados"
+author: "Patrick Barcellos Maciel"
+lang: pt-BR
+output:
+  html_document:
+    theme: flatly
+    highlight: textmate
+    toc: true
+    toc_depth: 2
+    toc_float:
+      collapsed: false
+      smooth_scroll: true
+    code_folding: none
+    math_method: mathml
+    self_contained: true
+---
+
+<style>
+.container-fluid.main-container {
+  max-width: 1120px;
+  padding-bottom: 2.5rem;
+}
+
+.main-container {
+  color: #24313b;
+  line-height: 1.55;
+}
+
+.main-container h1,
+.main-container h2 {
+  color: #263746;
+  line-height: 1.2;
+}
+
+.main-container .section.level1 > h1 {
+  margin-top: 2.75rem;
+  padding-bottom: 0.75rem;
+  border-bottom: 1px solid #dbe2e8;
+}
+
+.main-container .section.level2 > h2 {
+  margin-top: 2.25rem;
+  font-size: 1.55em;
+}
+
+.main-container #TOC {
+  border: 1px solid #dbe2e8;
+  border-radius: 0.35rem;
+  background: #f8fafc;
+}
+
+.main-container #TOC .active {
+  color: #fff;
+  background: #28639a;
+}
+
+.main-container #TOC::before {
+  content: "Conteúdo";
+  display: block;
+  padding: 0.65em 1em;
+  border-bottom: 1px solid #dbe2e8;
+  font-weight: 700;
+}
+
+.main-container pre {
+  border: 1px solid #dbe2e8;
+  border-radius: 0.35rem;
+  background: #f7f8fa;
+  white-space: pre-wrap;
+  overflow-wrap: normal;
+  word-break: normal;
+}
+
+.main-container pre code {
+  white-space: inherit;
+}
+
+.main-container table {
+  width: 100%;
+  margin-bottom: 1.25em;
+  border-bottom: 1px solid #dbe2e8;
+}
+
+.main-container th {
+  background: #edf2f7;
+  overflow-wrap: anywhere;
+}
+
+.main-container tbody tr:nth-child(even) {
+  background: #f7f9fb;
+}
+
+.main-container .nota {
+  margin: 1em 0;
+  padding: 0.75em 1em;
+  border: 1px solid #bfd5e8;
+  border-left: 4px solid #28639a;
+  border-radius: 0.35rem;
+  background: #f1f7fc;
+}
+
+.main-container .nota > :last-child {
+  margin-bottom: 0;
+}
+
+@media (max-width: 767px) {
+  .main-container #TOC {
+    max-height: 28vh;
+    overflow-y: auto;
+  }
+
+  .main-container .resultado-analise {
+    display: block;
+    overflow-x: auto;
+  }
+
+}
+
+.main-container img {
+  max-width: 100%;
+  height: auto;
+}
+
+</style>
+
+```{r preparar-dados, include=FALSE}
+# Carregando a planilha e preparando a apresentação
+knitr::opts_chunk$set(error = FALSE)
+library(readxl)
+library(dplyr)
+library(tidyr)
+library(ggplot2)
+library(patchwork)
+
+theme_set(theme_minimal(base_size = 12))
+cor <- "#226080"
+destaque <- "#AD4C31"
+
+tabela <- function(dados, digits = 3) {
+  knitr::kable(
+    dados, format = "html", table.attr = 'class="table resultado-analise"',
+    digits = digits, format.args = list(decimal.mark = ",")
+  )
+}
+
+arquivo <- "Avaliacoes_Filmes.xlsx"
+dados <- read_excel(arquivo, sheet = "Sheet1", trim_ws = FALSE)
+```
+
+# Dicionário das variáveis
+
+| Variável | Papel e tipo analítico | Interpretação |
+|---|---|---|
+| `Avaliacao_ID` | Identificador nominal | Identifica uma avaliação; seu valor numérico não é uma medida quantitativa. |
+| `Usuario_ID` | Identificador nominal | Identifica o usuário; pode se repetir nas avaliações. |
+| `Filme_ID` | Identificador nominal | Identifica o filme; não há títulos na planilha. |
+| `Ano_Avaliacao` | Tempo, discreto | Ano em que a avaliação foi registrada. |
+| `Nota` | Categoria ordinal de 0 a 5 | Avaliação atribuída ao filme; zero é válido. A nota 2 não ocorre na base. |
+| `Genero` | Categoria nominal | Gênero atribuído ao filme na planilha. |
+| `Ano_Lancamento` | Tempo, discreto | Ano de lançamento do filme. |
+| `Sexo` | Categoria nominal | Código registrado para o usuário: F ou M. Não se inferem categorias que não foram coletadas. |
+| `Idade` | Quantidade discreta, em anos | Idade informada para o usuário; a data de referência não foi documentada. |
+
+As médias resumem os valores da escala ordinal e são lidas junto com as medianas e a distribuição das notas.
+
+## Prévia dos dados
+
+```{r previa-dados, echo=FALSE}
+# Mostrando as cinco primeiras avaliações
+tabela(head(dados, 5))
+```
+
+# Auditoria da qualidade dos dados
+
+## Estrutura, ausências e domínios
+
+```{r estrutura, echo=FALSE}
+# Verificando a estrutura, as ausências e a validade dos valores
+colunas <- c("Avaliacao_ID", "Usuario_ID", "Filme_ID", "Ano_Avaliacao", "Nota",
+             "Genero", "Ano_Lancamento", "Sexo", "Idade")
+stopifnot(identical(names(dados), colunas))
+
+tabela(tibble(
+  Variavel = colunas,
+  Tipo = vapply(dados, typeof, character(1)),
+  Ausencias = colSums(is.na(dados)),
+  Distintos = vapply(dados, n_distinct, integer(1))
+))
+
+dominios <- c(
+  "Notas fora dos inteiros de 0 a 5" = sum(!dados$Nota %in% 0:5),
+  "Idades negativas ou não inteiras" = sum(dados$Idade < 0 | dados$Idade %% 1 != 0),
+  "Avaliações anteriores ao lançamento" = sum(dados$Ano_Avaliacao < dados$Ano_Lancamento),
+  "Anos de avaliação não inteiros" = sum(dados$Ano_Avaliacao %% 1 != 0),
+  "Anos de lançamento não inteiros" = sum(dados$Ano_Lancamento %% 1 != 0),
+  "Códigos de sexo diferentes de F ou M" = sum(!dados$Sexo %in% c("F", "M")),
+  "Gêneros com espaços nas extremidades" = sum(dados$Genero != trimws(dados$Genero))
+)
+tabela(tibble(Verificacao = names(dominios), Registros = as.integer(dominios)))
+stopifnot(!anyNA(dados), all(dominios == 0))
+```
+
+As nove colunas estão preenchidas. As notas seguem a escala prevista e as avaliações ocorreram no ano do lançamento ou depois. A nota zero foi mantida.
+
+## Identificadores e avaliações repetidas
+
+```{r repeticoes, echo=FALSE}
+# Contando repetições e conferindo os atributos de usuários e filmes
+pares <- distinct(dados, Usuario_ID, Filme_ID)
+pares_ano <- distinct(dados, Usuario_ID, Filme_ID, Ano_Avaliacao)
+repeticoes <- c(
+  "Linhas inteiramente duplicadas" = sum(duplicated(dados)),
+  "IDs de avaliação repetidos" = sum(duplicated(dados$Avaliacao_ID)),
+  "Avaliações adicionais por par usuário-filme" = nrow(dados) - nrow(pares),
+  "Avaliações adicionais por usuário-filme-ano" = nrow(dados) - nrow(pares_ano),
+  "Pares distintos usuário-filme" = nrow(pares)
+)
+tabela(tibble(Indicador = names(repeticoes), Quantidade = unname(repeticoes)))
+
+atributos_usuario <- dados |>
+  summarise(Sexo = n_distinct(Sexo), Idade = n_distinct(Idade), .by = Usuario_ID)
+atributos_filme <- dados |>
+  summarise(Genero = n_distinct(Genero), Ano = n_distinct(Ano_Lancamento), .by = Filme_ID)
+consistencia <- c(
+  "Usuários com mais de um sexo registrado" = sum(atributos_usuario$Sexo > 1),
+  "Usuários com mais de uma idade registrada" = sum(atributos_usuario$Idade > 1),
+  "Filmes com mais de um gênero" = sum(atributos_filme$Genero > 1),
+  "Filmes com mais de um ano de lançamento" = sum(atributos_filme$Ano > 1)
+)
+tabela(tibble(Verificacao = names(consistencia), Entidades = unname(consistencia)))
+stopifnot(all(repeticoes[1:2] == 0), all(consistencia == 0))
+```
+
+Os 5.000 identificadores de avaliação são únicos. Há 3.131 pares usuário-filme, com 1.869 avaliações além da primeira por par. Incluindo o ano no agrupamento, restam 546 avaliações adicionais.
+
+Mantive todas as avaliações com identificadores distintos. O ano, sozinho, não indica qual avaliação foi feita por último.
+
+Sexo e idade são constantes por usuário. Gênero e ano de lançamento são constantes por filme. As comparações usam a idade registrada no cadastro.
+
+## Cadastros únicos e variáveis derivadas
+
+```{r cadastros, echo=FALSE}
+# Organizando os cadastros e calculando as variáveis derivadas
+dados <- dados |>
+  mutate(
+    Faixa_Etaria = cut(
+      Idade, breaks = c(0, 18, 30, 40, 50, Inf), right = FALSE,
+      labels = c("Menos de 18", "18–29", "30–39", "40–49", "50 ou mais")
+    ),
+    Intervalo_Anos = Ano_Avaliacao - Ano_Lancamento
+  )
+usuarios <- distinct(dados, Usuario_ID, Sexo, Idade, Faixa_Etaria)
+filmes <- distinct(dados, Filme_ID, Genero, Ano_Lancamento)
+
+tabela(tibble(
+  Indicador = c("Avaliações", "Usuários únicos", "Filmes únicos", "Gêneros",
+                "Primeiro ano de avaliação", "Último ano de avaliação"),
+  Valor = c(nrow(dados), nrow(usuarios), nrow(filmes), n_distinct(filmes$Genero),
+            range(dados$Ano_Avaliacao))
+))
+```
+
+A base contém 99 usuários e 49 filmes distintos.
+
+# Distribuição das notas
+
+## Frequências e estatísticas descritivas
+
+```{r estatisticas-notas}
+# Calculando frequências e medidas descritivas das notas
+tabela_notas <- dados |>
+  count(Nota, name = "Avaliacoes") |>
+  complete(Nota = 0:5, fill = list(Avaliacoes = 0L)) |>
+  mutate(Percentual = 100 * Avaliacoes / sum(Avaliacoes))
+tabela(tabela_notas, digits = 2)
+
+# Resumindo a posição e a dispersão das notas
+notas <- dados$Nota
+media_geral <- mean(notas)
+estatisticas_notas <- c(
+  "Média" = media_geral,
+  "Mediana" = median(notas),
+  "Moda" = tabela_notas$Nota[which.max(tabela_notas$Avaliacoes)],
+  "Desvio padrão amostral" = sd(notas),
+  "Mínimo" = min(notas),
+  "Primeiro quartil" = quantile(notas, 0.25, names = FALSE),
+  "Terceiro quartil" = quantile(notas, 0.75, names = FALSE),
+  "Máximo" = max(notas)
+)
+tabela(tibble(Estatistica = names(estatisticas_notas), Valor = unname(estatisticas_notas)), 4)
+```
+
+```{r fig-distribuicao-notas, fig.cap="Distribuição das 5.000 avaliações, com toda a escala de notas representada.", fig.alt="Distribuição das 5.000 avaliações, com toda a escala de notas representada."}
+# Representando as frequências na escala completa de notas
+ggplot(tabela_notas, aes(Nota, Avaliacoes)) +
+  geom_col(fill = cor) +
+  geom_text(aes(label = paste0(Avaliacoes, "\n(",
+                               formatC(Percentual, digits = 2, format = "f", decimal.mark = ","),
+                               "%)")), vjust = -0.25, lineheight = 0.9) +
+  scale_x_continuous(breaks = 0:5) +
+  scale_y_continuous(expand = expansion(mult = c(0, 0.16))) +
+  labs(x = "Nota", y = "Número de avaliações")
+```
+
+Zero é a nota mais frequente (31,62%), seguida de cinco (27,50%). Juntas, elas somam 59,12% das avaliações. A nota 2 tem frequência zero.
+
+A média é 2,7426, a mediana é 3 e o desvio padrão amostral é 2,0369. As frequências ajudam a interpretar essa média diante da concentração nas extremidades.
+
+# Perfil e participação dos usuários
+
+## Idade e sexo entre usuários únicos
+
+```{r perfil}
+# Resumindo a idade e o sexo dos usuários únicos
+perfil_sexo <- usuarios |>
+  summarise(Usuarios = n(), Idade_media = mean(Idade),
+            Idade_mediana = median(Idade), .by = Sexo) |>
+  arrange(Sexo) |>
+  mutate(Percentual_usuarios = 100 * Usuarios / sum(Usuarios))
+tabela(perfil_sexo, 2)
+
+# Resumindo as idades registradas
+descrever <- function(x) {
+  quartis <- quantile(x, c(0.25, 0.75), names = FALSE)
+  c(N = length(x), Média = mean(x), "Desvio padrão" = sd(x),
+    Mínimo = min(x), "1º quartil" = quartis[1], Mediana = median(x),
+    "3º quartil" = quartis[2], Máximo = max(x))
+}
+tabela(data.frame("Idade registrada" = descrever(usuarios$Idade), check.names = FALSE), 2)
+```
+
+```{r fig-perfil-usuarios, fig.cap="Perfil dos 99 usuários únicos; cada pessoa é contada uma única vez.", fig.alt="Perfil dos 99 usuários únicos; cada pessoa é contada uma única vez.", fig.width=10, fig.height=4}
+# Comparando a distribuição etária e a composição por sexo
+idade <- ggplot(usuarios, aes(Idade)) +
+  geom_histogram(breaks = seq(10, 70, 5), closed = "left", fill = cor, colour = "white") +
+  labs(x = "Idade registrada (anos)", y = "Usuários")
+sexo <- ggplot(perfil_sexo, aes(Sexo, Usuarios)) +
+  geom_col(fill = cor) +
+  geom_text(aes(label = Usuarios), vjust = -0.4) +
+  scale_y_continuous(expand = expansion(mult = c(0, 0.15))) +
+  labs(x = "Sexo registrado", y = "Usuários")
+idade | sexo
+```
+
+Há 50 usuários com código F e 49 com código M, equivalentes a 50,51% e 49,49% dos usuários. A idade registrada varia de 13 a 65 anos, com média aproximada de 38,12 anos. As faixas de 30 a 49 anos reúnem 67 dos 99 usuários. Esses percentuais descrevem pessoas; as proporções de avaliações por sexo, apresentadas adiante, têm outro denominador.
+
+## Atividade e média de notas por usuário
+
+```{r atividade}
+# Calculando a atividade e a nota média de cada usuário
+atividade_usuarios <- dados |>
+  summarise(Avaliacoes = n(), Filmes_distintos = n_distinct(Filme_ID),
+            Nota_media = mean(Nota), .by = Usuario_ID)
+tabela(as.data.frame(lapply(atividade_usuarios[-1], descrever)))
+```
+
+```{r fig-atividade-usuarios, fig.cap="Distribuições da atividade e da nota média dos usuários, com uma observação por pessoa.", fig.alt="Distribuições da atividade e da nota média dos usuários, com uma observação por pessoa.", fig.width=10, fig.height=4}
+# Visualizando a atividade e as notas médias por usuário
+frequencia <- ggplot(atividade_usuarios, aes(Avaliacoes)) +
+  geom_histogram(breaks = seq(30, 70, 5), closed = "left", fill = cor, colour = "white") +
+  labs(x = "Avaliações por usuário", y = "Usuários")
+medias <- ggplot(atividade_usuarios, aes(Nota_media)) +
+  geom_histogram(breaks = seq(0, 5, length.out = 16), fill = cor, colour = "white") +
+  geom_vline(xintercept = media_geral, colour = destaque, linetype = "dashed") +
+  labs(x = "Nota média do usuário", y = "Usuários", caption = "Linha tracejada: média geral.")
+frequencia | medias
+```
+
+Os usuários registram entre 33 e 65 avaliações, com mediana de 50. As médias individuais variam de aproximadamente 1,73 a 3,55. Uma pessoa mais ativa tem maior peso na média das avaliações; uma média calculada primeiro por usuário e depois entre usuários responde a uma pergunta diferente. As diferenças individuais também podem refletir quais filmes cada pessoa escolheu avaliar, e não apenas sua propensão a dar notas maiores.
+
+# Gêneros e filmes
+
+## Volume e notas por gênero
+
+```{r generos}
+# Resumindo a quantidade de filmes e as notas por gênero
+resumo_genero <- dados |>
+  summarise(Avaliacoes = n(), Usuarios = n_distinct(Usuario_ID),
+            Filmes = n_distinct(Filme_ID), Media = mean(Nota),
+            Mediana = median(Nota), Desvio_padrao = sd(Nota), .by = Genero) |>
+  arrange(desc(Avaliacoes)) |>
+  mutate(Percentual_avaliacoes = 100 * Avaliacoes / sum(Avaliacoes))
+tabela(resumo_genero)
+```
+
+```{r fig-volume-generos, fig.cap="Volumes por gênero: avaliações e filmes são contados separadamente.", fig.alt="Volumes por gênero: avaliações e filmes são contados separadamente.", fig.width=10, fig.height=4}
+# Comparando os volumes de avaliações e filmes por gênero
+volumes <- resumo_genero |>
+  mutate(Genero = factor(Genero, levels = rev(Genero))) |>
+  rename(Avaliações = Avaliacoes) |>
+  pivot_longer(c(Avaliações, Filmes), names_to = "Indicador", values_to = "Quantidade")
+ggplot(volumes, aes(Quantidade, Genero)) +
+  geom_col(fill = cor) +
+  geom_text(aes(label = Quantidade), hjust = -0.15) +
+  facet_wrap(vars(Indicador), scales = "free_x") +
+  scale_x_continuous(expand = expansion(mult = c(0, 0.2))) +
+  labs(x = "Quantidade", y = "Gênero")
+```
+
+Ação e Drama reúnem, respectivamente, 1.303 e 1.300 avaliações, enquanto Comédia tem 417. Essa diferença acompanha a composição do catálogo: há 13 filmes de Ação, 12 de Drama, 12 de Suspense, oito de Romance e quatro de Comédia. Um gênero com mais avaliações não é necessariamente preferido pelos usuários; há também mais títulos disponíveis na base para alguns gêneros.
+
+Romance tem a maior média observada, aproximadamente 2,866, seguido de Comédia (2,837) e Drama (2,819). Ação tem a menor média (2,636). A diferença entre o maior e o menor valor é de cerca de 0,230 ponto numa escala de 0 a 5. Não se estabelece uma superioridade geral de um gênero: os filmes e usuários avaliadores diferem entre grupos, e as avaliações não são observações independentes.
+
+## Distribuição completa das notas por gênero
+
+```{r percentuais-genero}
+# Calculando os percentuais de cada nota dentro de cada gênero
+proporcao_genero_nota <- dados |>
+  count(Genero, Nota, name = "Avaliacoes") |>
+  complete(Genero, Nota = 0:5, fill = list(Avaliacoes = 0L)) |>
+  mutate(Percentual = 100 * Avaliacoes / sum(Avaliacoes), .by = Genero) |>
+  mutate(Genero = factor(Genero, levels = resumo_genero$Genero)) |>
+  arrange(Genero, Nota)
+tabela(pivot_wider(select(proporcao_genero_nota, -Avaliacoes),
+                    names_from = Nota, values_from = Percentual), 2)
+```
+
+```{r fig-notas-genero, fig.cap="Percentuais de notas dentro de cada gênero; cada linha soma 100%.", fig.alt="Percentuais de notas dentro de cada gênero; cada linha soma 100%."}
+# Mostrando como as notas se distribuem dentro de cada gênero
+ggplot(proporcao_genero_nota, aes(factor(Nota), Genero)) +
+  geom_tile(aes(fill = Percentual), colour = "white") +
+  geom_text(aes(label = formatC(Percentual, digits = 1, format = "f", decimal.mark = ","),
+                colour = Percentual >= 22)) +
+  scale_y_discrete(limits = rev(levels(proporcao_genero_nota$Genero))) +
+  scale_fill_gradient(low = "#EDF5FA", high = "#226080") +
+  scale_colour_manual(values = c("black", "white"), guide = "none") +
+  labs(x = "Nota", y = "Gênero", fill = "% do gênero")
+```
+
+O mapa permite comparar a composição das notas sem confundir gêneros grandes com gêneros mais bem avaliados. A ausência de nota 2 ocorre em todos eles. A tabela de médias deve ser lida em conjunto com essas distribuições: médias próximas podem resultar de combinações diferentes entre notas baixas e altas.
+
+## Comparação entre filmes
+
+```{r filmes}
+# Ordenando os filmes pela média e pela quantidade de avaliações
+resumo_filmes <- dados |>
+  summarise(Avaliacoes = n(), Usuarios = n_distinct(Usuario_ID),
+            Media = mean(Nota), Mediana = median(Nota), .by = Filme_ID) |>
+  inner_join(filmes, by = "Filme_ID", relationship = "one-to-one")
+ranking_filmes <- resumo_filmes |> arrange(desc(Media), desc(Avaliacoes), Filme_ID)
+tabela(head(ranking_filmes, 10))
+```
+
+```{r fig-ranking-filmes, fig.cap="Dez maiores médias observadas por filme; os rótulos informam o número de avaliações.", fig.alt="Dez maiores médias observadas por filme; os rótulos informam o número de avaliações."}
+# Mostrando os dez filmes com as maiores médias
+melhores <- ranking_filmes |>
+  slice_head(n = 10) |>
+  mutate(Filme = paste0("Filme ", Filme_ID, " (", Genero, ")"),
+         Filme = factor(Filme, levels = rev(Filme)))
+ggplot(melhores, aes(Media, Filme)) +
+  geom_col(fill = cor) +
+  geom_text(aes(label = paste0(formatC(Media, digits = 2, format = "f", decimal.mark = ","),
+                               " (n = ", Avaliacoes, ")")), hjust = -0.12) +
+  scale_x_continuous(limits = c(0, 5), expand = expansion(mult = 0)) +
+  labs(x = "Nota média", y = NULL)
+```
+
+```{r fig-volume-nota-filmes, fig.cap="Relação descritiva entre quantidade de avaliações e nota média, com um ponto por filme.", fig.alt="Relação descritiva entre quantidade de avaliações e nota média, com um ponto por filme."}
+# Comparando o volume e a média das avaliações de cada filme
+destaques <- distinct(bind_rows(
+  slice_head(ranking_filmes, n = 1),
+  slice_max(resumo_filmes, Avaliacoes, n = 1, with_ties = FALSE)
+))
+ggplot(resumo_filmes, aes(Avaliacoes, Media)) +
+  geom_hline(yintercept = media_geral, colour = "grey55", linetype = "dashed") +
+  geom_point(aes(colour = Genero), size = 2.5) +
+  geom_text(data = destaques, aes(label = paste("Filme", Filme_ID)), nudge_y = 0.3) +
+  scale_colour_brewer(palette = "Dark2") +
+  scale_x_continuous(expand = expansion(mult = 0.14)) +
+  scale_y_continuous(limits = c(0, 5)) +
+  labs(x = "Número de avaliações", y = "Nota média", colour = "Gênero")
+```
+
+O filme 8, de Romance, lidera em nota média (3,238 em 101 avaliações). O filme 36, de Drama, lidera em volume (130 avaliações, média de 2,777). A participação repetida dos usuários limita a interpretação dessas comparações.
+
+# Evolução temporal
+
+## Volume e notas por ano de avaliação
+
+```{r notas-por-ano}
+# Resumindo o volume e as notas por ano de avaliação
+resumo_ano <- dados |>
+  summarise(Avaliacoes = n(), Usuarios = n_distinct(Usuario_ID),
+            Filmes = n_distinct(Filme_ID), Media = mean(Nota),
+            Mediana = median(Nota), .by = Ano_Avaliacao) |>
+  arrange(Ano_Avaliacao) |>
+  mutate(Percentual_avaliacoes = 100 * Avaliacoes / sum(Avaliacoes))
+tabela(resumo_ano)
+```
+
+```{r fig-evolucao-anual, fig.cap="Volume e nota média por ano de avaliação, em painéis com escalas distintas e explícitas.", fig.alt="Volume e nota média por ano de avaliação, em painéis com escalas distintas e explícitas.", fig.width=9, fig.height=6}
+# Visualizando o volume e a nota média ao longo dos anos
+anos <- resumo_ano$Ano_Avaliacao
+volume <- ggplot(resumo_ano, aes(Ano_Avaliacao, Avaliacoes)) +
+  geom_col(fill = cor) +
+  scale_x_continuous(breaks = anos) +
+  labs(x = NULL, y = "Avaliações")
+notas_ano <- ggplot(resumo_ano, aes(Ano_Avaliacao, Media)) +
+  geom_hline(yintercept = media_geral, colour = destaque, linetype = "dashed") +
+  geom_line(colour = cor) +
+  geom_point(colour = cor) +
+  scale_x_continuous(breaks = anos) +
+  scale_y_continuous(limits = c(0, 5)) +
+  labs(x = "Ano da avaliação", y = "Nota média", caption = "Linha tracejada: média geral.")
+volume / notas_ano
+```
+
+O volume aumenta de 81 avaliações em 2010 para 1.272 em 2021. Apenas 2020 e 2021 concentram 42,18% dos registros. Esse padrão descreve a cobertura da base, mas não comprova crescimento de uma plataforma ou do interesse por cinema: não se conhece o processo de coleta nem se houve mudanças de cobertura.
+
+A média anual varia de aproximadamente 2,634 em 2017 a 3,253 em 2011, sem crescimento monotônico. O valor de 2011 se apoia em apenas 91 avaliações, comparado a 1.272 em 2021. A composição de filmes, gêneros e usuários muda ao longo dos anos; portanto, diferenças anuais não isolam uma mudança de satisfação do mesmo grupo diante dos mesmos filmes.
+
+## Intervalo entre lançamento e avaliação
+
+```{r resumo-intervalo}
+# Agrupando avaliações pela diferença entre os anos de lançamento e avaliação
+resumo_intervalo <- dados |>
+  summarise(Avaliacoes = n(), Media = mean(Nota), .by = Intervalo_Anos) |>
+  arrange(Intervalo_Anos) |>
+  mutate(Percentual_avaliacoes = 100 * Avaliacoes / sum(Avaliacoes))
+tabela(resumo_intervalo)
+```
+
+```{r fig-intervalo-lancamento, fig.cap="Diferença entre anos de calendário do lançamento e da avaliação; zero indica o mesmo ano.", fig.alt="Diferença entre anos de calendário do lançamento e da avaliação; zero indica o mesmo ano.", fig.width=10, fig.height=4}
+# Comparando volumes e médias por intervalo de anos
+intervalos <- resumo_intervalo$Intervalo_Anos
+volume <- ggplot(resumo_intervalo, aes(Intervalo_Anos, Avaliacoes)) +
+  geom_col(fill = cor) +
+  scale_x_continuous(breaks = intervalos) +
+  labs(x = "Diferença entre anos", y = "Avaliações")
+notas_intervalo <- ggplot(resumo_intervalo, aes(Intervalo_Anos, Media)) +
+  geom_line(colour = cor) +
+  geom_point(colour = cor) +
+  scale_x_continuous(breaks = intervalos) +
+  scale_y_continuous(limits = c(0, 5)) +
+  labs(x = "Diferença entre anos", y = "Nota média")
+volume | notas_intervalo
+```
+
+A diferença entre os anos de lançamento e de avaliação tem mediana de dois anos, média de 2,926 e máximo de 11. Zero indica o mesmo ano. A medida usa anos de calendário e a comparação reúne filmes, usuários e períodos diferentes.
+
+# Notas e características dos usuários
+
+## Comparações por sexo e faixa etária
+
+```{r notas-por-grupo}
+# Calculando as notas por sexo registrado e faixa etária
+resumir_grupo <- function(grupos) {
+  summarise(grupos, Usuarios = n_distinct(Usuario_ID), Avaliacoes = n(),
+            Media = mean(Nota), Mediana = median(Nota), .groups = "drop")
+}
+notas_sexo <- resumir_grupo(group_by(dados, Sexo)) |>
+  mutate(Percentual_avaliacoes = 100 * Avaliacoes / sum(Avaliacoes))
+notas_faixa <- resumir_grupo(group_by(dados, Faixa_Etaria, .drop = FALSE))
+tabela(notas_sexo)
+# Mostrando as médias por faixa etária
+tabela(notas_faixa)
+```
+
+```{r fig-notas-demografia, fig.cap="Médias por avaliação e quantidades de usuários por grupo; não são estimativas de efeitos causais.", fig.alt="Médias por avaliação e quantidades de usuários por grupo; não são estimativas de efeitos causais.", fig.width=10, fig.height=4.5}
+# Comparando as médias dos grupos na mesma escala de notas
+plotar_grupo <- function(resumo, grupo, eixo_x) {
+  ggplot(filter(resumo, Avaliacoes > 0), aes({{ grupo }}, Media)) +
+    geom_col(fill = cor) +
+    geom_text(aes(label = paste0(formatC(Media, format = "f", digits = 2, decimal.mark = ","),
+                                 "\nn = ", Usuarios)), vjust = -0.2, lineheight = 0.9) +
+    scale_x_discrete(drop = FALSE) +
+    scale_y_continuous(limits = c(0, 5)) +
+    labs(x = eixo_x, y = "Nota média")
+}
+plotar_grupo(notas_sexo, Sexo, "Sexo registrado") |
+  (plotar_grupo(notas_faixa, Faixa_Etaria, "Idade registrada") +
+     theme(axis.text.x = element_text(angle = 20, hjust = 1)))
+```
+
+As médias são 2,786 para F e 2,699 para M, diferença descritiva de aproximadamente 0,086 ponto. Os grupos têm 2.505 e 2.495 avaliações, mas apenas 50 e 49 pessoas. A proximidade no número de avaliações não torna essas observações independentes.
+
+As médias etárias variam aproximadamente de 2,664, entre menores de 18, a 2,775, no grupo de 50 anos ou mais. O primeiro grupo tem somente três usuários, apesar de reunir 152 avaliações; o último tem 11 usuários. Diferenças desse porte devem ser lidas com cuidado e não demonstram um efeito da idade ou do sexo sobre a avaliação. Os usuários também diferem nos filmes e gêneros que avaliaram.
+
+## Sensibilidade à unidade de análise
+
+Uma média pode mudar apenas porque se alterou o peso de cada entidade. A comparação abaixo preserva todas as notas válidas, incluindo zero, e mostra três perguntas distintas: a nota de uma avaliação escolhida ao acaso, a média individual de um usuário escolhido ao acaso e a média de um par usuário-filme escolhido ao acaso.
+
+```{r sensibilidade}
+# Comparando médias com pesos iguais por avaliação, usuário, par e filme
+medias_pares <- dados |> summarise(Media = mean(Nota), .by = c(Usuario_ID, Filme_ID))
+tabela(tibble(
+  Unidade = c("Avaliação", "Usuário", "Par usuário-filme"),
+  Quantidade = c(nrow(dados), nrow(atividade_usuarios), nrow(medias_pares)),
+  Nota_media = c(media_geral, mean(atividade_usuarios$Nota_media), mean(medias_pares$Media))
+), 4)
+
+# Comparando a média por avaliação com a média por filme em cada gênero
+media_por_filme <- resumo_filmes |>
+  summarise(Media_por_filme = mean(Media), .by = Genero)
+comparacao_genero <- resumo_genero |>
+  select(Genero, Avaliacoes, Filmes, Media_por_avaliacao = Media) |>
+  inner_join(media_por_filme, by = "Genero", relationship = "one-to-one") |>
+  mutate(Diferenca = Media_por_filme - Media_por_avaliacao)
+tabela(comparacao_genero, 4)
+```
+
+Cada média dá o mesmo peso a uma unidade diferente, que pode ser a avaliação, o usuário, o par usuário-filme ou o filme. Na análise principal, a unidade é a avaliação. Os cadastros únicos descrevem pessoas e filmes.
+
+# Síntese dos resultados
+
+1. Distribuição das notas. A média de 2,7426 e a mediana de 3 situam o centro da distribuição. As notas 0 e 5 somam 59,12% das avaliações, e a nota 2 tem frequência zero. Assim, a média perto de 3 convive com uma concentração nas duas pontas da escala.
+2. Gêneros e filmes. Ação e Drama lideram em volume, com 1.303 e 1.300 avaliações. Romance reúne 738 avaliações e tem a maior média, de 2,866. A distinção também aparece entre os filmes. O filme 8 lidera em média, com 3,238 em 101 avaliações. O filme 36 lidera em volume, com 130 avaliações e média de 2,777.
+3. Participação dos usuários. As 5.000 avaliações vieram de 99 usuários e correspondem a 3.131 pares usuário-filme. As 1.869 avaliações além da primeira em cada par mostram que alguns usuários avaliaram o mesmo filme mais de uma vez. A média é de 2,7426 com peso igual por avaliação, 2,7441 com peso igual por usuário e 2,7529 com peso igual por par. A diferença de cerca de 0,01 ponto entre os extremos indica que a média geral varia pouco entre essas três formas de ponderar os registros.
+4. Evolução temporal. Em 2020 foram registradas 837 avaliações e em 2021, 1.272. Juntos, os dois anos concentram 42,18% dos registros. As médias de 2,694 e 2,762 ficaram próximas da média geral de 2,7426. O aumento no número de avaliações veio acompanhado de uma variação de 0,068 ponto na média entre esses dois anos.
+5. Grupos demográficos. As médias de 2,786 no grupo F e 2,699 no grupo M diferem em cerca de 0,086 ponto na escala de 0 a 5. A comparação por faixa etária também depende de quantas pessoas contribuíram para cada média. Entre os menores de 18 anos, três usuários registraram 152 avaliações. Como o cálculo dá peso igual a cada avaliação, quem avalia mais contribui mais para a média do grupo.
+
+```{r checagens, include=FALSE}
+# Conferindo contagens, distribuições e totais das análises
+contagens <- vapply(list(resumo_genero, resumo_filmes, resumo_ano, resumo_intervalo,
+                         notas_sexo, notas_faixa), function(x) sum(x$Avaliacoes), numeric(1))
+percentuais_genero <- proporcao_genero_nota |>
+  summarise(Total = sum(Percentual), .by = Genero)
+stopifnot(
+  nrow(dados) == 5000L, nrow(usuarios) == 99L, nrow(filmes) == 49L,
+  nrow(pares) == 3131L, nrow(pares_ano) == 4454L,
+  !anyNA(dados$Faixa_Etaria), all(dados$Intervalo_Anos >= 0),
+  tabela_notas$Avaliacoes[tabela_notas$Nota == 0] == 1581L,
+  tabela_notas$Avaliacoes[tabela_notas$Nota == 2] == 0L,
+  isTRUE(all.equal(media_geral, 2.7426)), median(notas) == 3,
+  isTRUE(all.equal(sum(tabela_notas$Percentual), 100)),
+  all(contagens == nrow(dados)),
+  sum(perfil_sexo$Usuarios) == nrow(usuarios),
+  sum(notas_faixa$Usuarios) == nrow(usuarios),
+  sum(resumo_genero$Filmes) == nrow(filmes),
+  all(abs(percentuais_genero$Total - 100) < 1e-8)
+)
+```
+
+# Declaração
+
+Declaro que, para a elaboração desta atividade, utilizei a ferramenta ChatGPT exclusivamente para tirar dúvidas em relação às opções de análises, sintaxe em R e identificar erros, como também para apoiar a construção do layout. Assumo total responsabilidade pela autoria, validação dos resultados e integridade do conteúdo final apresentado.

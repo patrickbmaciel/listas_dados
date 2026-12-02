@@ -1,0 +1,668 @@
+---
+title: "2ª Lista de Exercícios"
+subtitle: "Ciência de Dados"
+author: "Patrick Barcellos Maciel"
+lang: pt-BR
+output:
+  html_document:
+    theme: flatly
+    highlight: textmate
+    toc: true
+    toc_depth: 2
+    toc_float:
+      collapsed: false
+      smooth_scroll: true
+    code_folding: none
+    math_method: mathml
+    self_contained: true
+---
+
+<style>
+.container-fluid.main-container {
+  max-width: 1120px;
+  padding-bottom: 2.5rem;
+}
+
+.main-container {
+  color: #24313b;
+  line-height: 1.55;
+}
+
+.main-container h1,
+.main-container h2 {
+  color: #263746;
+  line-height: 1.2;
+}
+
+.main-container .section.level1 > h1 {
+  margin-top: 2.75rem;
+  padding-bottom: 0.75rem;
+  border-bottom: 1px solid #dbe2e8;
+}
+
+.main-container .section.level2 > h2 {
+  margin-top: 2.25rem;
+  font-size: 1.55em;
+}
+
+.main-container #TOC {
+  border: 1px solid #dbe2e8;
+  border-radius: 0.35rem;
+  background: #f8fafc;
+}
+
+.main-container #TOC .active {
+  color: #fff;
+  background: #28639a;
+}
+
+.main-container #TOC::before {
+  content: "Conteúdo";
+  display: block;
+  padding: 0.65em 1em;
+  border-bottom: 1px solid #dbe2e8;
+  font-weight: 700;
+}
+
+.main-container pre {
+  border: 1px solid #dbe2e8;
+  border-radius: 0.35rem;
+  background: #f7f8fa;
+  white-space: pre-wrap;
+  overflow-wrap: normal;
+  word-break: normal;
+}
+
+.main-container pre code {
+  white-space: inherit;
+}
+
+.main-container table {
+  width: 100%;
+  margin-bottom: 1.25em;
+  border-bottom: 1px solid #dbe2e8;
+}
+
+.main-container th {
+  background: #edf2f7;
+  overflow-wrap: anywhere;
+}
+
+.main-container tbody tr:nth-child(even) {
+  background: #f7f9fb;
+}
+
+.main-container .nota {
+  margin: 1em 0;
+  padding: 0.75em 1em;
+  border: 1px solid #bfd5e8;
+  border-left: 4px solid #28639a;
+  border-radius: 0.35rem;
+  background: #f1f7fc;
+}
+
+.main-container .nota > :last-child {
+  margin-bottom: 0;
+}
+
+@media (max-width: 767px) {
+  .main-container #TOC {
+    max-height: 28vh;
+    overflow-y: auto;
+  }
+
+  .main-container .resultado-sql {
+    display: block;
+    overflow-x: auto;
+  }
+
+  .main-container .resultado-sql th,
+  .main-container .resultado-sql td {
+    white-space: nowrap;
+  }
+}
+</style>
+
+```{r preparar-bancos, include = FALSE}
+# Carregando os pacotes para acessar os bancos
+library(DBI)
+library(RSQLite)
+
+# Preparando uma conexão em memória para cada arquivo SQL
+carregar_banco <- function(arquivo) {
+  linhas <- readLines(arquivo, encoding = "UTF-8", warn = FALSE)
+  script <- paste(linhas[!grepl("^\\s*--", linhas)], collapse = "\n")
+  comandos <- trimws(strsplit(script, ";", fixed = TRUE)[[1]])
+
+  conexao <- dbConnect(SQLite(), ":memory:", bigint = "numeric")
+  on.exit(dbDisconnect(conexao))
+  dbWithTransaction(conexao, {
+    for (comando in comandos[nzchar(comandos)]) {
+      dbExecute(conexao, comando)
+    }
+  })
+  on.exit(NULL)
+  conexao
+}
+
+# Executando o SQL exibido no chunk e retornando a contagem de alterações
+executar_atualizacao <- function(conexao, chunk) {
+  sql <- paste(knitr::knit_code$get(chunk), collapse = "\n")
+  dbExecute(conexao, sql)
+}
+
+# Formatando os resultados para exibição em tabela
+tabela <- function(dados) {
+  knitr::kable(
+    dados, format = "html", table.attr = 'class="table resultado-sql"',
+    digits = 2, format.args = list(decimal.mark = ",", big.mark = ".")
+  )
+}
+
+# Carregando os dados da loja e da farmácia
+loja <- carregar_banco("Cria_Tabela_Loja.sql")
+farmacia <- carregar_banco("Cria_Tabela_Farmacia.sql")
+# Configurando a renderização dos blocos SQL
+knitr::opts_chunk$set(error = FALSE)
+knitr::opts_knit$set(
+  sql.max.print = NA,
+  sql.print = function(dados) paste(tabela(dados), collapse = "\n")
+)
+options(knitr.kable.NA = "NULL")
+
+# Formatando os valores monetários em reais
+reais <- function(valor) {
+  paste0("R$ ", formatC(valor, digits = 2, format = "f", decimal.mark = ",", big.mark = "."))
+}
+```
+
+# Primeira parte - exercícios teóricos
+
+## 1. Duas vantagens de um banco de dados
+
+Consultar grandes volumes. Um banco de dados pode usar índices para localizar registros sem ler a tabela inteira. Também pode filtrar e agregar os dados no servidor e devolver só o resultado da consulta. O ganho depende da consulta e dos dados.
+
+Manter a integridade dos dados. O banco pode impor regras, como impedir que um item de pedido aponte para um produto inexistente. As transações também ajudam a coordenar alterações quando várias pessoas trabalham na mesma base. Numa planilha compartilhada, essas garantias exigiriam controles adicionais.
+
+## 2. Banco de dados, tabela e chaves
+
+Um banco de dados organiza os dados e as regras para acessá-los e alterá-los. Em um banco relacional, cada tabela tem linhas que representam registros e colunas que descrevem seus atributos.
+
+A chave primária identifica cada linha de modo único e exige um valor preenchido. A chave estrangeira aponta para uma chave de outra tabela. Quando preenchida, precisa corresponder a um registro dessa tabela. O mesmo valor pode aparecer várias vezes, como quando um cliente faz mais de um pedido.
+
+| Tabela | Chave primária no script | Chaves estrangeiras possíveis |
+|---|---|---|
+| `clientes` | `id` | Nenhuma neste modelo |
+| `produtos` | `id` | Nenhuma neste modelo |
+| `pedidos` | `id` | `cliente_id` → `clientes.id` |
+| `itens_pedido` | `id` | `pedido_id` → `pedidos.id` e `produto_id` → `produtos.id` |
+
+O script declara as chaves primárias. As chaves estrangeiras da tabela acima são as que eu usaria para impor as relações entre os dados. Para declarar a de produto, seria preciso resolver antes a referência ao produto `21`, que está fora do cadastro.
+
+## 3. Tipos de JOIN e consequências para a amostra
+
+Uma junção combina linhas que satisfazem uma condição, como `itens_pedido.produto_id = produtos.id`.
+
+| Junção | Linhas preservadas | Quando não há correspondência |
+|---|---|---|
+| `INNER JOIN` | Apenas as combinações que atendem à condição | A linha fica de fora |
+| `LEFT JOIN` | Todas as linhas da tabela da esquerda | As colunas da direita ficam com `NULL` |
+| `RIGHT JOIN` | Todas as linhas da tabela da direita | As colunas da esquerda ficam com `NULL` |
+| `FULL OUTER JOIN` | Todas as linhas das duas tabelas | As colunas do lado sem correspondência ficam com `NULL` |
+
+Na loja, `INNER JOIN` mantém 24 dos 25 itens porque o produto `21` está ausente. Começar pelos itens e usar `LEFT JOIN` mantém os 25. `RIGHT JOIN` faz o mesmo com as tabelas em ordem inversa, e `FULL OUTER JOIN` ajuda a achar registros exclusivos de cada lado.
+
+Ao juntar pedidos e itens, um pedido aparece uma vez por item. Se houver linhas repetidas para a mesma chave em ambos os lados, a junção gera todas as combinações. Eu conferiria as chaves e as contagens antes de calcular totais ou médias por pedido.
+
+Num `LEFT JOIN`, `WHERE produtos.preco > 100` exclui também os itens sem produto. Se eu quiser manter todos os itens e preencher os dados do produto apenas quando o preço passar de 100, coloco o filtro no `ON`.
+
+## 4. WHERE e HAVING
+
+`WHERE` filtra as linhas antes do agrupamento. `HAVING` filtra os grupos depois do cálculo. Para listar clientes com pelo menos dois pedidos, uso `HAVING` porque a condição depende da contagem de pedidos de cada cliente.
+
+```{sql clientes-com-dois-pedidos, connection = loja}
+-- Filtrando os clientes depois de contar os pedidos por pessoa
+SELECT c.id, c.nome, COUNT(p.id) AS quantidade_pedidos
+FROM clientes AS c
+INNER JOIN pedidos AS p ON p.cliente_id = c.id
+GROUP BY c.id, c.nome
+HAVING COUNT(p.id) >= 2
+ORDER BY c.id;
+```
+
+A tabela fica vazia porque cada cliente que comprou tem um único pedido na base. A condição com `COUNT` pertence ao `HAVING` neste agrupamento. Se eu calculasse a contagem em uma subconsulta, poderia filtrá-la com `WHERE` na consulta externa.
+
+## 5. Índices e seus custos
+
+Um índice ajuda o banco a localizar registros por uma ou mais colunas. Por exemplo, um índice B-tree em `data_pedido` pode acelerar uma busca por um intervalo curto de datas.
+
+```sql
+-- Criando um índice para buscas por data de pedido
+CREATE INDEX idx_pedidos_data ON pedidos (data_pedido);
+```
+
+O banco escolhe se usa o índice. Se a consulta precisar de grande parte da tabela, pode ser mais rápido percorrê-la. Em um índice com várias colunas, a ordem delas também importa.
+
+Índices ocupam espaço e dão trabalho extra a cada alteração dos dados. No PostgreSQL, chaves primárias e restrições `UNIQUE` já criam índices de suporte. Para indexar a coluna que contém uma chave estrangeira, eu criaria o índice explicitamente. Antes, verificaria o plano da consulta com `EXPLAIN` para ver se vale a pena.
+
+## 6. Propriedades ACID e UPDATE
+
+| Propriedade | Significado e aplicação |
+|---|---|
+| Atomicidade | A transação é confirmada por inteiro ou desfeita. Se uma etapa falhar, as alterações anteriores podem ser revertidas. |
+| Consistência | A transação preserva as regras de integridade que o banco conhece. |
+| Isolamento | O nível de isolamento define o que uma transação pode ver e como ela pode interferir em outra. |
+| Durabilidade | Depois do `COMMIT`, as alterações ficam persistidas conforme as garantias e a configuração de armazenamento do banco. |
+
+Num banco persistente, eu faria o `UPDATE` e conferiria o resultado na mesma transação. O `WHERE` precisa ser revisado porque o banco pode confirmar um comando que alterou mais linhas do que eu queria. Se houver problema na conferência, uso `ROLLBACK` no lugar de `COMMIT`.
+
+```sql
+-- Abrindo a transação antes de alterar o preço
+BEGIN;
+
+-- Alterando o preço do produto identificado pela chave primária
+UPDATE produtos
+SET preco = 79.90
+WHERE id = 1;
+
+-- Conferindo o novo preço dentro da transação
+SELECT id, nome_produto, preco FROM produtos WHERE id = 1;
+
+-- Confirmando a alteração após a conferência
+COMMIT;
+```
+
+# Primeira parte - exercícios de SELECT
+
+## 3. Seleção simples de clientes
+
+```{sql clientes, connection = loja}
+-- Listando todos os campos de cada cliente
+SELECT *
+FROM clientes
+ORDER BY id;
+```
+
+## 4. Projeção de nomes e e-mails
+
+```{sql nomes-e-emails, connection = loja}
+-- Selecionando só os campos pedidos sem filtrar clientes
+SELECT nome, email
+FROM clientes
+ORDER BY id;
+```
+
+## 5. Produtos com preço maior que 100
+
+```{sql produtos-acima-de-100, connection = loja}
+-- Filtrando os preços e deixando de fora o valor de corte
+SELECT id, nome_produto, preco
+FROM produtos
+WHERE preco > 100
+ORDER BY preco DESC, id;
+```
+
+## 6. Pedidos do mais recente ao mais antigo
+
+```{sql pedidos-por-data, connection = loja}
+-- Ordenando pela data e usando o identificador para desempatar
+SELECT id, cliente_id, data_pedido
+FROM pedidos
+ORDER BY data_pedido DESC, id;
+```
+
+## 7. Os cinco produtos mais caros
+
+```{sql cinco-mais-caros, connection = loja}
+-- Ordenando pelo preço antes de limitar a lista a cinco produtos
+SELECT id, nome_produto, preco
+FROM produtos
+ORDER BY preco DESC NULLS LAST, id
+LIMIT 5;
+```
+
+## 8. Preço médio dos produtos
+
+```{sql preco-medio, connection = loja, output.var = "media_preco"}
+-- Calculando a média com um preço por produto
+SELECT AVG(preco) AS preco_medio
+FROM produtos;
+```
+
+```{r tabela-media-preco, echo = FALSE}
+# Apresentando o preço médio calculado na consulta
+tabela(media_preco)
+```
+
+# Primeira parte - exercícios de JOIN
+
+## 9. Itens de pedido e nome do produto
+
+```{sql itens-e-produtos, connection = loja, output.var = "itens_com_produto"}
+-- Relacionando cada item ao seu produto cadastrado
+SELECT i.id AS item_id, i.pedido_id, i.produto_id,
+       p.nome_produto, i.quantidade
+FROM itens_pedido AS i
+INNER JOIN produtos AS p ON p.id = i.produto_id
+ORDER BY i.id;
+```
+
+```{r tabela-itens-com-produto, echo = FALSE}
+# Apresentando os itens encontrados na junção
+tabela(itens_com_produto)
+```
+
+```{sql item-sem-produto, connection = loja, output.var = "itens_sem_produto", include = FALSE}
+-- Localizando o item cujo produto está fora do cadastro
+SELECT i.id AS item_id, i.pedido_id, i.produto_id, i.quantidade
+FROM itens_pedido AS i
+LEFT JOIN produtos AS p ON p.id = i.produto_id
+WHERE p.id IS NULL
+ORDER BY i.id;
+```
+
+::: {.nota}
+Produto ausente. O `INNER JOIN` retorna 24 dos 25 itens. O item `25`, do pedido `12`, aponta para o produto `21`, que não está no cadastro.
+:::
+
+## 10. Todos os pedidos com o nome do cliente
+
+```{sql pedidos-e-clientes, connection = loja}
+-- Mantendo o pedido mesmo quando falta o cadastro do cliente
+SELECT pe.id AS pedido_id, pe.cliente_id, c.nome AS cliente,
+       pe.data_pedido
+FROM pedidos AS pe
+LEFT JOIN clientes AS c ON c.id = pe.cliente_id
+ORDER BY pe.id;
+```
+
+## 11. Pedidos, produtos, quantidades e preços
+
+```{sql pedidos-itens-e-produtos, connection = loja, output.var = "pedidos_itens"}
+-- Preservando os pedidos e os itens mesmo quando faltam os dados do produto
+SELECT pe.id AS pedido_id, pe.data_pedido, i.id AS item_id,
+       i.produto_id, p.nome_produto, i.quantidade, p.preco
+FROM pedidos AS pe
+LEFT JOIN itens_pedido AS i ON i.pedido_id = pe.id
+LEFT JOIN produtos AS p ON p.id = i.produto_id
+ORDER BY pe.id, i.id;
+```
+
+```{r tabela-pedidos-itens, echo = FALSE}
+# Exibindo os itens com os preços e os campos sem correspondência
+tabela(pedidos_itens)
+```
+
+Usei `LEFT JOIN` para manter todos os pedidos, inclusive o item sem cadastro. Nessa linha, o nome e o preço ficam com `NULL`. O preço exibido é o preço unitário atual do cadastro.
+
+## 12. Pedidos posteriores a 2024-01-01
+
+```{sql pedidos-apos-o-corte, connection = loja, output.var = "pedidos_filtrados"}
+-- Selecionando os pedidos feitos a partir de 2 de janeiro de 2024
+SELECT c.nome AS cliente, pe.data_pedido
+FROM pedidos AS pe
+LEFT JOIN clientes AS c ON c.id = pe.cliente_id
+WHERE pe.data_pedido > '2024-01-01'
+ORDER BY pe.data_pedido, pe.id;
+```
+
+```{r tabela-pedidos-filtrados, echo = FALSE}
+# Mostrando o cliente e a data de cada pedido filtrado
+tabela(pedidos_filtrados)
+```
+
+# Primeira parte - exercícios de UPDATE
+
+## 13. Atualizar o preço de Camiseta Azul
+
+```{r iniciar-13, include = FALSE}
+# Guardando os preços originais e iniciando a demonstração
+produtos_originais <- dbReadTable(loja, "produtos")
+dbBegin(loja)
+```
+
+```{sql atualizacao-13, eval = FALSE}
+-- Atualizando o preço apenas para o nome exato fornecido
+UPDATE produtos
+SET preco = 79.90
+WHERE nome_produto = 'Camiseta Azul';
+```
+
+```{r contar-13, include = FALSE}
+# Executando a atualização e contando as linhas afetadas
+linhas_13 <- executar_atualizacao(loja, "atualizacao-13")
+```
+
+```{sql conferencia-13, connection = loja, output.var = "resultado_13", include = FALSE}
+-- Conferindo se o nome informado aparece no cadastro
+SELECT id, nome_produto, preco
+FROM produtos
+WHERE nome_produto = 'Camiseta Azul';
+```
+
+```{r reverter-13, include = FALSE}
+# Encerrando a demonstração com a reversão da transação
+dbRollback(loja)
+```
+
+::: {.nota}
+`r linhas_13` linhas alteradas. O cadastro não tem um produto chamado Camiseta Azul.
+:::
+
+## 14. Aumentar em 10% os preços inferiores a 50
+
+```{r iniciar-14, include = FALSE}
+# Iniciando o reajuste com os preços originais
+dbBegin(loja)
+```
+
+```{sql atualizacao-14, eval = FALSE}
+-- Aplicando o reajuste aos preços abaixo de R$ 50 e arredondando para duas casas decimais
+UPDATE produtos
+SET preco = ROUND(preco * 1.10, 2)
+WHERE preco < 50;
+```
+
+```{r contar-14, include = FALSE}
+# Executando o reajuste e contando os produtos atingidos
+linhas_14 <- executar_atualizacao(loja, "atualizacao-14")
+```
+
+```{sql conferencia-14, connection = loja, output.var = "resultado_14", include = FALSE}
+-- Consultando os preços antes de reverter a transação
+SELECT id, nome_produto, preco
+FROM produtos
+ORDER BY id;
+```
+
+```{r reverter-14, include = FALSE}
+# Restaurando os preços originais após a conferência
+dbRollback(loja)
+```
+
+`r linhas_14` linhas alteradas. Por exemplo, o preço de R$ 49,90 passa para R$ 54,89 porque o filtro considera o preço antes do reajuste.
+
+```{r tabela-resultado-14, echo = FALSE}
+# Apresentando os preços observados após o reajuste
+tabela(resultado_14)
+```
+
+# Primeira parte - juntando tudo
+
+## 15. Corrigir preços inferiores a 20 e listar o produto mais caro de cada pedido
+
+Usei `EXISTS` para corrigir só os preços de produtos que aparecem em pedidos. Depois, usei `DENSE_RANK` sobre o preço unitário para manter todos os produtos empatados na primeira posição.
+
+```{r iniciar-15, include = FALSE}
+# Iniciando uma transação para atualizar e comparar os preços
+dbBegin(loja)
+```
+
+```{sql atualizacao-15, eval = FALSE}
+-- Elevando preços abaixo de R$ 20 quando o produto aparece em um pedido
+UPDATE produtos
+SET preco = 20.00
+WHERE preco < 20
+  AND EXISTS (
+      SELECT 1
+      FROM itens_pedido AS i
+      INNER JOIN pedidos AS pe ON pe.id = i.pedido_id
+      WHERE i.produto_id = produtos.id
+  );
+```
+
+```{r contar-15, include = FALSE}
+# Executando o ajuste e contando os produtos modificados
+linhas_15 <- executar_atualizacao(loja, "atualizacao-15")
+```
+
+```{sql classificar-produtos, connection = loja, output.var = "resultado_15"}
+-- Reunindo os produtos distintos de cada pedido para comparar os preços
+WITH produtos_do_pedido AS (
+    SELECT DISTINCT pe.id AS pedido_id, pe.data_pedido, pe.cliente_id,
+           i.produto_id, p.nome_produto, p.preco
+    FROM pedidos AS pe
+    LEFT JOIN itens_pedido AS i ON i.pedido_id = pe.id
+    LEFT JOIN produtos AS p ON p.id = i.produto_id
+), classificados AS (
+    -- Classificando os preços conhecidos e contando os produtos sem preço
+    SELECT *,
+           DENSE_RANK() OVER (
+               PARTITION BY pedido_id
+               ORDER BY CASE WHEN preco IS NULL THEN 1 ELSE 0 END, preco DESC
+           ) AS posicao,
+           SUM(CASE WHEN produto_id IS NOT NULL AND preco IS NULL
+                    THEN 1 ELSE 0 END)
+               OVER (PARTITION BY pedido_id) AS produtos_sem_preco
+    FROM produtos_do_pedido
+)
+-- Mantendo os produtos que ficaram no primeiro lugar de cada pedido
+SELECT cl.pedido_id, c.nome AS cliente, cl.data_pedido,
+       cl.produto_id, cl.nome_produto, cl.preco AS maior_preco_conhecido,
+       cl.produtos_sem_preco
+FROM classificados AS cl
+LEFT JOIN clientes AS c ON c.id = cl.cliente_id
+WHERE cl.posicao = 1
+ORDER BY cl.pedido_id, cl.produto_id;
+```
+
+```{r reverter-15, include = FALSE}
+# Restaurando os preços originais depois da classificação
+dbRollback(loja)
+```
+
+```{r tabela-resultado-15, echo = FALSE}
+# Apresentando o produto mais caro conhecido de cada pedido
+tabela(resultado_15)
+```
+
+`r linhas_15` linhas alteradas. O Boné Vermelho e a Meia Algodão passaram a custar R$ 20. Para o pedido `12`, o resultado mostra o maior preço conhecido, pois um dos produtos está fora do cadastro.
+
+# Segunda parte - farmácia de manipulação
+
+## Como calculei os custos
+
+A tabela fornecida se chama `Gasto_Insumos`. Cada linha representa uma produção de 2020. Na questão 17, conto as linhas com `COUNT(*)` porque a base registra produções, sem informar o número de doses.
+
+Multipliquei o consumo em miligramas de cada insumo, $I_1$ a $I_4$, pelo seu preço em centavos. Trabalhar com inteiros evita erros de arredondamento na soma. Dividi por 100 só para mostrar o custo em reais.
+
+$$
+C_{	ext{centavos}} = 10 I_1 + 15 I_2 + 30 I_3 + 35 I_4
+$$
+
+## 16. Menor custo com insumos em julho
+
+```{sql menor-custo-julho, connection = farmacia, output.var = "menor_custo_julho"}
+-- Comparando em centavos os custos das produções realizadas em julho
+SELECT MIN(10 * Insumo1 + 15 * Insumo2 + 30 * Insumo3 + 35 * Insumo4)
+           / 100.0 AS menor_custo_reais
+FROM Gasto_Insumos
+WHERE "mês" = 'Julho';
+```
+
+O menor custo de uma produção em julho foi `r reais(menor_custo_julho$menor_custo_reais)`.
+
+## 17. Quantidade de produções por medicamento e mês
+
+```{sql producao-mensal, connection = farmacia, output.var = "quantidade_mensal"}
+-- Padronizando a grafia de fevereiro antes de agrupar os registros
+WITH producao AS (
+    SELECT CASE WHEN "mês" = 'Fevereivo' THEN 'Fevereiro'
+                ELSE "mês" END AS mes,
+           Medicamento
+    FROM Gasto_Insumos
+)
+-- Contando os registros de cada medicamento em cada mês
+SELECT mes, Medicamento, COUNT(*) AS quantidade_producoes
+FROM producao
+GROUP BY mes, Medicamento
+ORDER BY CASE mes
+    WHEN 'Janeiro' THEN 1 WHEN 'Fevereiro' THEN 2 WHEN 'Março' THEN 3
+    WHEN 'Abril' THEN 4 WHEN 'Maio' THEN 5 WHEN 'Junho' THEN 6
+    WHEN 'Julho' THEN 7 WHEN 'Agosto' THEN 8 WHEN 'Setembro' THEN 9
+    WHEN 'Outubro' THEN 10 WHEN 'Novembro' THEN 11 WHEN 'Dezembro' THEN 12
+    END, Medicamento;
+```
+
+```{r tabela-mensal, echo = FALSE}
+# Organizando as contagens por mês e medicamento e acrescentando os totais
+tabela_mensal <- xtabs(
+  quantidade_producoes ~ mes + Medicamento,
+  data = transform(quantidade_mensal, mes = factor(mes, levels = unique(mes)))
+)
+tabela_mensal <- cbind(tabela_mensal, Total = rowSums(tabela_mensal))
+tabela_mensal <- rbind(tabela_mensal, Total = colSums(tabela_mensal))
+tabela(tabela_mensal)
+```
+
+A consulta exibe `Fevereiro` para os registros que vieram como `Fevereivo`. Ao todo, foram 1.999 produções.
+
+## 18. Custo total anual por tipo de medicamento
+
+```{sql custos-anuais, connection = farmacia, output.var = "custos_anuais"}
+-- Somando em centavos antes de converter o total de cada medicamento em reais
+SELECT Medicamento, COUNT(*) AS quantidade_producoes,
+       SUM(10 * Insumo1 + 15 * Insumo2 + 30 * Insumo3 + 35 * Insumo4)
+           / 100.0 AS custo_total_reais
+FROM Gasto_Insumos
+GROUP BY Medicamento
+ORDER BY Medicamento;
+```
+
+```{r tabela-custos-anuais, echo = FALSE}
+# Apresentando o custo dos insumos por medicamento
+tabela(custos_anuais)
+```
+
+O custo anual dos quatro insumos somou `r reais(sum(custos_anuais$custo_total_reais))`.
+
+```{r checagens, include = FALSE}
+# Conferindo os resultados da loja e da farmácia com os valores esperados
+stopifnot(
+  nrow(itens_com_produto) == 24L,
+  identical(itens_sem_produto$produto_id, 21L),
+  nrow(pedidos_itens) == 25L,
+  sum(is.na(pedidos_itens$preco)) == 1L,
+  nrow(pedidos_filtrados) == 11L,
+  round(media_preco$preco_medio * 100) == 8886,
+  identical(c(linhas_13, linhas_14, linhas_15), c(0L, 6L, 2L)),
+  nrow(resultado_13) == 0L,
+  all(round(resultado_14$preco[match(c(1, 12), resultado_14$id)] * 100) == c(3289, 5489)),
+  length(unique(resultado_15$pedido_id)) == 12L,
+  all(resultado_15$maior_preco_conhecido[resultado_15$pedido_id == 7] == 20),
+  all(resultado_15$produtos_sem_preco[resultado_15$pedido_id == 12] == 1),
+  identical(dbReadTable(loja, "produtos"), produtos_originais),
+  tabela_mensal["Total", "Total"] == 1999,
+  round(menor_custo_julho$menor_custo_reais * 100) == 8170,
+  all(round(custos_anuais$custo_total_reais * 100) == c(8785685, 7094675, 8698785, 8972445)),
+  sum(round(custos_anuais$custo_total_reais * 100)) == 33551590
+)
+
+# Encerrando as conexões após as checagens
+dbDisconnect(loja)
+dbDisconnect(farmacia)
+```
+
+# Declaração
+
+Declaro que, para a elaboração desta atividade, utilizei a ferramenta ChatGPT exclusivamente para tirar dúvidas em relação aos conceitos, sintaxes e identificar erros, como também para apoiar a construção do layout. Assumo total responsabilidade pela autoria, validação dos resultados e integridade do conteúdo final apresentado.

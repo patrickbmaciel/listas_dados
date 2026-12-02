@@ -6,3 +6,4 @@
 **/*.quarto_ipynb
 **/*.quarto_ipynb_*
 tmp/
+.Rproj.user
